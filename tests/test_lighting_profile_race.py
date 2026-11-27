@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock
 from urllib.request import Request, urlopen
 
-from launcher import Handler, ThreadingHTTPServer
+from desktop.launcher import Handler, ThreadingHTTPServer
 from hardware import ProfileChanged
 from profiles import apply_record
 from studio import Studio

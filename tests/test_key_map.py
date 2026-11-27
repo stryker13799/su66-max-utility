@@ -1,16 +1,13 @@
 """Exercise the actual keyboard editor with two known switch records."""
 
 import struct
-import sys
 import threading
 import time
 import unittest
-from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from launcher import Handler, ThreadingHTTPServer
+from desktop.launcher import Handler, ThreadingHTTPServer
 
 
 class KeyMapTests(unittest.TestCase):

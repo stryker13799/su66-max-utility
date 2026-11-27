@@ -3,7 +3,7 @@ const test = require("node:test");
 
 let parse;
 test.before(async () => {
-  ({ readPollingTrace: parse } = await import("../polling.js"));
+  ({ readPollingTrace: parse } = await import("../ui/scripts/polling.js"));
 });
 
 // Eight milliseconds of host polls to device 17, with one missing microframe,

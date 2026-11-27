@@ -5,7 +5,7 @@ import unittest
 
 from playwright.sync_api import expect, sync_playwright
 
-from launcher import Handler, ThreadingHTTPServer
+from desktop.launcher import Handler, ThreadingHTTPServer
 
 
 class ProfileColorTest(unittest.TestCase):

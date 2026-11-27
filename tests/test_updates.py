@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
-import launcher
+from desktop import launcher
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -101,8 +101,8 @@ class UpdateTests(unittest.TestCase):
             )
             page.route("**/release.json", lambda r: r.fulfill(json=release))
             page.goto("https://su66.test/")
-            page.add_script_tag(path=ROOT / "hardware.js")
-            page.add_script_tag(path=ROOT / "updates.js")
+            page.add_script_tag(path=ROOT / "ui" / "scripts" / "hardware.js")
+            page.add_script_tag(path=ROOT / "ui" / "scripts" / "updates.js")
             page.evaluate("""() => {
                 window.board = {firmware: '0.1.3.0'};
                 window.browserUSB = {};
