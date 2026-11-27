@@ -257,7 +257,7 @@ class Board:
             echo, end = 5, 7
         if current[echo:end] != desired[echo:end]:
             self.guard_remap_bank(data)
-            if target == "lighting":
+            if target in ("lighting", "remap"):
                 guard_profile(self, data["profile"])
             self.packet(desired[:end], echo)
         actual = self.read_target(target, data)
@@ -283,6 +283,12 @@ class Board:
         self.guard_remap_bank(data)
         if not isinstance(selected, dict) or not 1 <= len(selected) <= len(self.keys):
             raise ValueError("Select keys first.")
+        codes = data.get("codes")
+        if codes is not None and (
+            target != "remap" or not isinstance(codes, dict) or codes.keys() != selected.keys()
+            or any(not is_assignment(code, self.assignments) for code in codes.values())
+        ):
+            raise ValueError("Choose valid key assignments for each selected key.")
         before = {}
         for address, expected in selected.items():
             row, col = map(int, address.split("-"))
@@ -292,6 +298,8 @@ class Board:
                 raise ValueError(
                     "A selected key changed on the keyboard. Reload the selection."
                 )
+            if codes is not None and self.packet([6, 1, row, col])[4]:
+                raise ValueError("Remove the key's advanced binding before changing its shortcut.")
             before[row, col] = current
         attempted = []
         verified = {}
@@ -301,29 +309,35 @@ class Board:
                     raise ValueError("The onboard profile changed.")
                 attempted.append((row, col))
                 try:
-                    verified[f"{row}-{col}"] = self.save(dict(data, row=row, col=col, original=raw.hex()))
+                    address = f"{row}-{col}"
+                    changes = {"code": codes[address]} if codes is not None else data["changes"]
+                    verified[address] = self.save(dict(data, row=row, col=col, original=raw.hex(), changes=changes))
                 except StaleSetting:
                     attempted.pop()
                     raise
         except (ValueError, OSError) as failure:
             try:
                 for row, col in reversed(attempted):
-                    if self.profile() != data["profile"]:
-                        raise ValueError("Select the original profile to recover.")
+                    guard_profile(self, data["profile"])
                     raw = before[row, col]
                     item = dict(data, row=row, col=col)
                     self.guard_remap_bank(data)
                     current = self.read_target(target, item)
                     if current == raw:
+                        guard_profile(self, data["profile"])
                         continue
+                    if codes is not None and word(current, 5) != codes[f"{row}-{col}"]:
+                        raise ValueError("The key changed again. Inspect both shortcut assignments.")
                     length, header, op = (27, 4, 2) if target == "tuning" else (7, 5, 4)
                     restore = bytearray(raw[:length])
                     restore[1] = op
                     self.guard_remap_bank(data)
+                    guard_profile(self, data["profile"])
                     self.packet(restore, header)
                     if self.read_target(target, item)[:length] != raw[:length]:
                         raise ValueError("Restoration readback differed.")
                     self.guard_remap_bank(data)
+                    guard_profile(self, data["profile"])
             except (ValueError, OSError) as recovery:
                 raise ValueError(
                     f"{failure} Recovery needs attention on {len(attempted)} attempted keys. {recovery}"
@@ -425,11 +439,14 @@ class Studio:
                         ).hex()
                         for r, c in targets
                     }
-                    if board.profile() != data["profile"]:
-                        return {
-                            "refresh": True,
-                            "error": "The onboard profile changed while reading keys.",
-                        }
+                    if data["target"] == "remap" and data.get("withBindings"):
+                        bindings = {}
+                        for r, c in targets:
+                            mode = board.packet([6, 1, r, c])[4]
+                            if mode:
+                                bindings[f"{r}-{c}"] = mode
+                        value = {"records": value, "bindings": bindings}
+                    guard_profile(board, data["profile"])
                     if data["target"] == "remap" and "system" in data:
                         board.guard_remap_bank(data)
                 elif action == "sample":
@@ -467,7 +484,7 @@ class Studio:
                     raise ValueError("Unknown command.")
                 return {"value": value}
             except ProfileChanged as error:
-                return {"refresh": True, "error": str(error)}
+                return {"refresh": True, "activeProfile": error.active, "error": str(error)}
             except OSError as error:
                 board.close()
                 return {"offline": True, "error": str(error)}

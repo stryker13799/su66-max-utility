@@ -145,7 +145,7 @@
     ctx.stroke();
     if (finite(current.threshold)) {
       const at = y + clamp(current.threshold / range) * 44;
-      ctx.strokeStyle = "#a8afff";
+      ctx.strokeStyle = "#ffd457";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(x - 4, at);
@@ -189,7 +189,7 @@
       lastX = x;
       lastY = y;
     }
-    ctx.strokeStyle = "#a8afff";
+    ctx.strokeStyle = "#ffd457";
     ctx.lineWidth = 1.7;
     ctx.stroke();
   }

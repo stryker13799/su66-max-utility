@@ -11,10 +11,11 @@
 @media (min-width: 960px) {
   #stage .paired-map .key { height: 53px; }
   #stage .value-map .key::after, #stage .paired-map .key::before {
-    color: #f4f3ff; font-size: 11px; font-variant-numeric: tabular-nums;
+    color: var(--ink); font-size: 11px; font-variant-numeric: tabular-nums;
   }
 }
 #stage .board-scroll { padding-bottom: 14px; }
+.board-scroll-hint { display: none; }
 #stage :is(.stagefoot,#remapLayers) { max-width: var(--board-width); }
 #stage .map-tools { justify-content: center; flex-wrap: wrap; gap: 5px 10px; }
 #stage #mapScale { margin-left: 0; }
@@ -53,7 +54,7 @@ body[data-view=quick] .panels .meter { order: 0; }
 }
 :is(#quickHardware,.rgb-workbench) .field input[type=range]::-webkit-slider-thumb {
   appearance: none; width: 14px; height: 14px; margin-top: -5px;
-  background: var(--ink); border: 1px solid #bec0c7; border-radius: 50%;
+  background: var(--ink); border: 1px solid var(--muted); border-radius: 50%;
 }
 .rgb-workbench .hw-native-choice { display: none; }
 body[data-view=quick] :is(.quick-card,.panels .meter) { border: 1px solid var(--line); }
@@ -147,6 +148,11 @@ body[data-view=quick] #motionSwitch { display: block; height: 90px; filter: gray
 @media (max-width: 650px) {
   #stage #keyboard { padding: 6px 4px 8px; border-radius: 7px; }
   #stage :is(.key,.value-map .key) { height: clamp(27px,7cqw,36px); }
+  :is(body[data-view=remap], body[data-view=tuning], body[data-view=rt], body[data-view=advanced], body[data-view=switches], body[data-view=lighting], body[data-view=quick]:has(.value-map)) #stage {
+    .board-scroll-hint { display: block; margin: 4px 2px 6px; color: var(--muted); font-size: 12px; }
+    #keyboard { min-width: 748px; }
+    .key { height: 44px; font-size: 12px; }
+  }
   #stage .map-tools { justify-content: flex-start; }
   #quickHardware .hw-card, .rgb-workbench .hw-card { padding: 14px; }
   #quickHardware .quick-card-head { margin-bottom: 6px; }

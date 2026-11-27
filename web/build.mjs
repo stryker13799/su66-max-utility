@@ -21,7 +21,7 @@ for (const file of ["pyodide.mjs","pyodide.asm.js","pyodide.asm.wasm","python_st
   await copyFile(join("node_modules","pyodide",file),join(out,"runtime",file));
 const page = (await readFile("index.html","utf8"))
   .replace('<script src="motion.js">','<script src="usb.js"></script>\n  <script src="motion.js">')
-  .replace("Plug the keyboard in with a USB data cable and close any other keyboard editors. The utility will reconnect automatically.","Connect the keyboard with a USB data cable. Chrome or Edge will ask which keyboard to use.")
+  .replace("Plug in your SU66 Max with a USB data cable. The launcher reconnects automatically.","Plug in via USB, then select SU66 Max in your browser’s device list.")
   .replace(">Check connection<",">Choose keyboard<")
   .replace("keep the local utility launcher running","choose the keyboard when your browser asks");
 const build = digest.update(page).digest("hex").slice(0, 12);

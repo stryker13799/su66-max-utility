@@ -45,11 +45,15 @@ class TravelTraceTests(unittest.TestCase):
             expect(page.locator("#signal")).to_have_text("No recent sample", timeout=1800)
             expect(page.locator("#travel")).to_have_text("--")
             expect(page.locator("#motionContact")).to_be_empty()
-            # Purple trace pixels identify the curve independently of the gray axis.
+            # The trace is the only saturated color on the graph.
             colored = """() => {
                 const graph = document.getElementById("graph");
                 const pixels = graph.getContext("2d").getImageData(0,0,graph.width,graph.height).data;
-                return pixels.some((blue,i) => i % 4 === 2 && blue - pixels[i-2] > 25);
+                for (let i = 0; i < pixels.length; i += 4) {
+                    const r = pixels[i], g = pixels[i+1], b = pixels[i+2];
+                    if (Math.max(r,g,b) - Math.min(r,g,b) > 25) return true;
+                }
+                return false;
             }"""
             self.assertTrue(page.evaluate(colored))
             page.wait_for_function("() => !(" + colored + ")()", timeout=5000)

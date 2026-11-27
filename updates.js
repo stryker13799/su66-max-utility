@@ -10,7 +10,7 @@ function renderUpdates(container) {
   updater.rel = "noopener noreferrer";
 
   const web = Boolean(window.browserUSB);
-  const app = hwCard(container, "SU66 Max Utility");
+  const app = hwCard(container, "SU66 Max Configurator");
   const build = document.querySelector('meta[name="su66-build"]')?.content;
   hwNode("p", app, (web ? "Web" : "Windows") + " edition" + (build ? " · Build " + build : ""));
   if (!web) hwNode("p", app, "Finish saving and close every utility tab. Once SU66 Max Utility disappears from Task Manager (usually five minutes), replace its .exe and open the new version.");

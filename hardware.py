@@ -118,12 +118,15 @@ def light_area(board, data):
 class ProfileChanged(ValueError):
     """The firmware selected another onboard slot during a profile operation."""
 
+    def __init__(self, active):
+        super().__init__("The active profile changed. Reopen the original profile to continue.")
+        self.active = active
+
 
 def guard_profile(board, slot):
-    if board.profile() != slot:
-        raise ProfileChanged(
-            "The active profile changed. Reopen the original profile to continue."
-        )
+    active = board.profile()
+    if active != slot:
+        raise ProfileChanged(active)
 
 
 def checked_block(board, read_header, current, desired, slot, force=False):

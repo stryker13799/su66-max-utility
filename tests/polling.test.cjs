@@ -1,10 +1,10 @@
 const assert = require("node:assert/strict");
-const {readFileSync} = require("node:fs");
-const {join} = require("node:path");
 const test = require("node:test");
-const {runInNewContext} = require("node:vm");
 
-const parse = runInNewContext(readFileSync(join(__dirname, "../polling.js"), "utf8") + "\nreadPollingTrace");
+let parse;
+test.before(async () => {
+  ({ readPollingTrace: parse } = await import("../polling.js"));
+});
 
 // Eight milliseconds of host polls to device 17, with one missing microframe,
 // NAK replies, another endpoint and control traffic. No keyboard input records.

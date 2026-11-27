@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#191a1b">
-  <title>SU66 Max Utility</title>
+  <title>SU66 Max Configurator</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23191a1b'/%3E%3Crect x='4' y='9' width='32' height='22' rx='3' fill='none' stroke='%23f1f2f4' stroke-width='2.5'/%3E%3Ctext x='20' y='26' text-anchor='middle' font-family='Arial' font-size='18' font-weight='bold' font-style='italic' fill='%23ffd457'%3ES%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="studio.css">
   <link rel="stylesheet" href="motion.css">
   <link rel="stylesheet" href="editor.css">
   <link rel="stylesheet" href="profile.css">
 </head>
-<body data-view="quick">
+<body data-view="quick" data-connection="connecting">
   <!-- Tabler Icons
 MIT License
 
@@ -149,7 +149,10 @@ SOFTWARE.
         <div class="settings-context" hidden><span>SU66 Max</span><span aria-hidden="true">/</span>Settings</div>
         <div class="profile">
           <label class="profile-detail"><span>Active onboard profile</span><select id="profile" disabled><option>Waiting for keyboard</option></select></label>
-          <kbd id="profileShortcut" title="Keyboard shortcut for this profile" hidden></kbd>
+          <button type="button" id="profileShortcut" aria-label="Edit profile shortcuts" aria-haspopup="dialog" title="Edit profile shortcuts" hidden>
+            <span id="shortcutCaption">Shortcuts</span>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4-1 12-12a2.5 2.5 0 0 0-4-4L4 15z"/></svg>
+          </button>
         </div>
         <div class="primary-actions">
           <span id="saveStatus" role="status" aria-live="polite" data-state="offline">Connecting</span>
@@ -160,17 +163,21 @@ SOFTWARE.
         </div>
       </header>
 
-      <section class="offline-panel" id="offlinePanel" aria-labelledby="offlineTitle" hidden>
-        <div class="connect-device"><img src="su66-max.webp" width="1096" height="616" alt="Black Everglide SU66 Max on a desk"></div>
-        <div class="connect-controls">
-          <p class="maker">Everglide</p>
-          <h1 id="offlineTitle">Connect your SU66 Max</h1>
-          <p id="connectInstructions">Plug the keyboard in with a USB data cable and close any other keyboard editors. The utility will reconnect automatically.</p>
-          <button id="retryConnection" type="button">Check connection</button>
+      <section class="offline-panel" id="offlinePanel" aria-labelledby="offlineTitle">
+        <header class="connect-header">
+          <strong><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg> SU66 Max Configurator</strong>
+          <button id="offlineHelp" type="button" aria-label="Connection help"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span>Connection help</span></button>
+        </header>
+        <div class="connect-content">
+          <h1 id="offlineTitle">Connect your keyboard</h1>
+          <p id="connectInstructions">Plug in your SU66 Max with a USB data cable. The launcher reconnects automatically.</p>
+          <p class="connect-progress" role="status">Looking for your keyboard…</p>
+          <div class="connect-device">
+            <div class="connect-thumb" aria-hidden="true"></div>
+            <div class="connect-model"><h2>Everglide SU66 Max</h2><p>Hall effect keyboard · USB</p></div>
+            <button id="retryConnection" type="button">Check connection</button>
+          </div>
           <p id="offlineReason" role="status"></p>
-        </div>
-        <div class="connect-support">
-          <button id="offlineHelp" type="button">Connection help</button>
           <button id="offlineUpdates" type="button">Updates and firmware</button>
         </div>
       </section>
@@ -195,6 +202,7 @@ SOFTWARE.
           <button type="button" id="pauseRgb" hidden>Pause preview</button>
           <small id="rgbCaption" hidden>Colors show the keyboard’s live backlight.</small>
         </form>
+        <p class="board-scroll-hint">Scroll sideways to see more keys.</p>
         <div class="board-scroll"><div id="keyboard" aria-label="Choose keys"><div class="waiting">Reading keyboard layout…</div></div></div>
         <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><span id="mapDetail" hidden></span><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
       </section>
@@ -233,14 +241,27 @@ SOFTWARE.
     </main>
   </div>
 
+  <dialog id="shortcutDialog" aria-labelledby="shortcutTitle">
+    <div class="panelhead"><h2 id="shortcutTitle">Profile shortcuts</h2><form method="dialog"><button type="submit" aria-label="Close profile shortcuts">Close</button></form></div>
+    <p id="shortcutContext"></p>
+    <fieldset id="shortcutFields">
+      <label>Switch to profile<select id="shortcutSlot"></select></label>
+      <label>Layer<select id="shortcutLayer"><option value="0">Base</option><option value="1">Fn 1</option><option value="2">Fn 2</option><option value="3">Fn 3</option></select></label>
+      <label id="shortcutFromRow" hidden>Move shortcut from<select id="shortcutFrom"></select></label>
+      <label>Shortcut key<select id="shortcutKey"></select></label>
+    </fieldset>
+    <p id="shortcutOutcome" role="status"></p>
+    <button type="button" id="shortcutSave" disabled>Save shortcut</button>
+  </dialog>
   <dialog id="offlineUpdateDialog" aria-labelledby="offlineUpdateHeading">
     <div class="panelhead"><h2 id="offlineUpdateHeading">Updates</h2><form method="dialog"><button type="submit">Close</button></form></div>
     <div id="offlineUpdateContent"></div>
   </dialog>
   <dialog id="helpDialog" aria-labelledby="helpTitle">
-    <div class="panelhead"><h2 id="helpTitle">Using SU66 Max Utility</h2><button type="button" id="closeHelp" class="icon-button" aria-label="Close help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg></button></div>
+    <div class="panelhead"><h2 id="helpTitle">Using SU66 Max Configurator</h2><button type="button" id="closeHelp" class="icon-button" aria-label="Close help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg></button></div>
     <h3>USB connection</h3>
     <p>Connect the SU66 Max with a USB data cable and keep the local utility launcher running. If the keyboard stops responding, close other keyboard configuration tools and reconnect the cable.</p>
+    <p>The supported model is Everglide SU66 Max. Compatibility with the original SU66 is unverified.</p>
     <h3>Select and edit keys</h3>
     <p>Click a key or drag a rectangle around several keys. Hold Ctrl or Shift to add to a group. On a distance map, double-click a key or choose Select matching to select every key with that value. With a keyboard, Tab to the map, move with the arrow keys and press Enter to select.</p>
     <h3>Onboard profiles</h3>
@@ -249,10 +270,7 @@ SOFTWARE.
   </dialog>
   <script src="motion.js"></script>
   <script src="studio.js"></script>
-  <script src="advanced.js"></script>
   <script src="hardware.js"></script>
-  <script src="vendor-profile.js"></script>
-  <script src="polling.js"></script>
   <script src="updates.js"></script>
   <script src="shell.js"></script>
 </body>

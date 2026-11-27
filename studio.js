@@ -159,6 +159,7 @@ const undoLog = [],
   redoLog = [];
 let pendingHistory = null,
   recordingHistory = true;
+let externalProfile = null;
 let editDeltas = [];
 function recordDelta(path, before, after, system = null) {
   if (recordingHistory && busy && JSON.stringify(before) !== JSON.stringify(after)) {
@@ -191,8 +192,19 @@ let saveTimer,
   saving = false,
   saveError = "",
   activeJob = null;
+const advancedModes = [
+  "No binding",
+  "Dynamic Keystroke",
+  "Multi-point trigger",
+  "Mod Tap",
+  "Toggle key",
+  "End trigger",
+  "SOCD / Snappy Tappy",
+  "Rapid Switch / Rappy Snappy",
+];
+let bindingEditor;
 function editorValid() {
-  return !$("fields").querySelector(":invalid") && (!["advanced", "macros"].includes(tab) || editorReady());
+  return !$("fields").querySelector(":invalid") && (!["advanced", "macros"].includes(tab) || bindingEditor?.editorReady());
 }
 function scheduleSave(delay = 240) {
   clearTimeout(saveTimer);
@@ -239,6 +251,7 @@ function syncControls() {
   }
   $("apply").disabled = busy || !board || !changed() || !editorValid();
   $("profile").disabled = busy || !board;
+  $("profileShortcut").disabled = busy || !board;
   for (const slot of $("profileSlots").querySelectorAll("button")) slot.setAttribute("aria-disabled", String(busy || !board));
   $("chooseKey").disabled = busy || !board;
   $("fields").inert = busy || !board;
@@ -285,6 +298,8 @@ function reportTravel(depth, pressed) {
   window.travelMotion?.sample({ time: performance.now(), depth, pressed, label, max, threshold, preview });
 }
 function offline(message) {
+  externalProfile = null;
+  if ($("shortcutDialog").open) $("shortcutDialog").close();
   keyMapRecords = null;
   quickState = null;
   brightnessPreview = null;
@@ -350,6 +365,22 @@ async function api(action, more = {}) {
   }
   if (reply.error) {
     if (background && version !== context) throw Error(reply.error);
+    if (board && Number.isInteger(reply.activeProfile)) {
+      const dialog = $("shortcutDialog");
+      const shortcutSaving = dialog.open && dialog.querySelector('form[method="dialog"] button').disabled;
+      externalProfile = {
+        slot: reply.activeProfile,
+        previous: externalProfile?.previous ?? profileLabel(board.profile),
+        pending: externalProfile?.pending || changed() || (dialog.open && !$("shortcutSave").disabled),
+        interrupted: externalProfile?.interrupted || saving || shortcutSaving || Boolean(saveError) ||
+          Boolean(pendingHistory) || action === "save_selection",
+      };
+      clearTimeout(saveTimer);
+      pendingHistory = null;
+      editDeltas = [];
+      if (!busy) void job(followOnboardProfile);
+      throw Error("Reading the active profile…");
+    }
     if (reply.offline || reply.refresh) {
       if (reply.refresh) {
         autoReason = reply.error;
@@ -401,6 +432,7 @@ async function job(task) {
     }
     finish();
     activeJob = null;
+    if (externalProfile && board) void job(followOnboardProfile);
   }
 }
 function layout() {
@@ -455,7 +487,12 @@ function layout() {
 $("chooseKey").onchange = (event) => {
   const picker = event.currentTarget;
   const cap = $("keyboard").querySelector('[data-pos="' + picker.value + '"]');
-  if (cap) cap.click();
+  if (!cap) return;
+  const scroller = cap.closest(".board-scroll");
+  if (scroller.scrollWidth > scroller.clientWidth) {
+    cap.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" });
+  }
+  cap.click();
 };
 $("keyboard").addEventListener("keydown", (event) => {
   const cap = event.target.closest(".key");
@@ -499,8 +536,9 @@ function highlight() {
     const remapped = tab === "remap" && mapped && mapped[0] !== mapped[1];
     b.classList.toggle("remapped", Boolean(remapped));
     if (tab === "remap" && mapped) {
-      b.textContent = mapped[0] === 1 ? "·" : label(mapped[0]);
       const assignment = mapped[0] === 1 ? "transparent" : label(mapped[0]);
+      const space = mapped[0] === 44 && b.dataset.legend.startsWith("Space");
+      b.textContent = space ? b.dataset.legend : mapped[0] === 1 ? "·" : assignment;
       b.title = b.dataset.legend + " mapped to " + assignment + (remapped ? " (factory: " + label(mapped[1]) + ")" : "");
       b.setAttribute("aria-label", b.title);
     } else {
@@ -626,6 +664,7 @@ function drawKeyMap() {
     const savedOffset = metric === "actuation" ? (p[4] ? 9 : 5) : metric === "press" || paired ? 11 : 13;
     const unsaved = active !== savedActive || (active && (depth !== u16(p,savedOffset) || (paired && release !== u16(p,13))));
     cap.toggleAttribute("data-preview", unsaved);
+    cap.toggleAttribute("data-equal-depth", paired && rt && press === release);
     if (unsaved) preview = true;
     cap.dataset.value = active ? mm(depth) : "Off";
     cap.dataset.secondary = paired && active ? mm(release) : "";
@@ -637,7 +676,7 @@ function drawKeyMap() {
     if (pos === posId(key) && selection.has(pos)) selectedDetail = detail;
   }
   $("mapDetail").textContent = selection.size > 1 && selectedDetail ? physical() + " · " + selectedDetail : selectedDetail;
-  $("mapScale").textContent = (preview ? "Preview in mm" : "Distances in mm") + (paired ? " · ↖ re-press / release ↘" : "");
+  $("mapScale").textContent = (preview ? "Preview in mm" : "Distances in mm") + (paired ? " · ↖ re-press / release ↘ · Equal depths shown once" : "");
 }
 $("mapTools").onchange = () => {
   highlight();
@@ -689,6 +728,19 @@ async function navigate(task) {
   }
   return job(task);
 }
+async function loadPanelModule(path, exports, host, title) {
+  try {
+    const module = await import(path);
+    if (exports.every(name => typeof module[name] === "function")) return module;
+  } catch {
+    // A failed request and an older copy of the module have the same recovery.
+  }
+  const panel = hwCard(host, title + " couldn’t load");
+  hwNode("p", panel, "Reload the page to open this tool.", "hint");
+  hwButton(panel, "Reload page", () => window.location.reload());
+  notice(title + " unavailable");
+  return null;
+}
 async function read({ reuseMap = false } = {}) {
   clearTimeout(saveTimer);
   saveError = "";
@@ -721,10 +773,17 @@ async function read({ reuseMap = false } = {}) {
   $("quickHardware").hidden = tab !== "quick";
   if (tab === "quick" && (!reuseMap || !quickState)) await loadQuickHardware();
   if (tab === "remap") $("scope").textContent += remapSystem === 1 ? " · macOS" : " · Windows";
-  if (tab === "advanced") return await advancedRender();
-  if (tab === "macros") return await macroRender();
+  if (tab === "advanced" || tab === "macros") {
+    bindingEditor ??= await loadPanelModule("./advanced.js",
+      ["advancedRender", "advancedApply", "macroRender", "macroApply", "editorReady"], $("fields"), titles[tab]);
+    if (!bindingEditor) return;
+    return tab === "advanced" ? bindingEditor.advancedRender() : bindingEditor.macroRender();
+  }
   if (tab === "lighting" || tab === "device" || tab === "switches") return await hardwareRender();
-  if (tab === "polling") return renderPollingDiagnostic($("fields"));
+  if (tab === "polling") {
+    const module = await loadPanelModule("./polling.js", ["renderPollingDiagnostic"], $("fields"), titles[tab]);
+    return module?.renderPollingDiagnostic($("fields"));
+  }
   if (tab === "updates") return renderUpdates($("fields"));
   if (tab === "interface") return renderInterface();
   if (tab === "profiles") return profilesPanel();
@@ -752,11 +811,30 @@ async function read({ reuseMap = false } = {}) {
   const positions = selectedKeys().map((k) => k.slice(0, 2));
   const targets = firstMap ? board.keys.map((k) => k.slice(0, 2)) : positions;
   const cached = reuseMap && !firstMap && tuningViews.has(tab) && keyMapRecords && positions.every(p => keyMapRecords[posId(p)]);
-  const records = cached ? keyMapRecords : targets.length ? await api("snapshot", {
+  const response = cached ? keyMapRecords : targets.length ? await api("snapshot", {
     system: remapSystem,
+    withBindings: tab === "remap",
     target: tab === "remap" ? "remap" : "tuning",
     positions: targets,
   }) : {};
+  if (tab === "remap" && response.bindings && Object.keys(response.bindings).length) {
+    const panel = $("fields");
+    hwHeading(panel, "Advanced binding in use");
+    hint("Remove the advanced binding before changing this key’s assignment, or select another key.");
+    for (const entry of selectedKeys()) {
+      const mode = response.bindings[posId(entry)];
+      if (!mode) continue;
+      const name = $("keyboard").querySelector('[data-pos="' + posId(entry) + '"]').dataset.legend;
+      hwButton(panel, "Edit " + name + " · " + (advancedModes[mode] || "Advanced binding"), () =>
+        navigate(async () => {
+          tab = "advanced";
+          await applySelection([entry], entry);
+          window.scrollTo(0, 0);
+        }));
+    }
+    return;
+  }
+  const records = response.records ?? response;
   if (tuningViews.has(tab)) {
     keyMapRecords = Object.assign(keyMapRecords || {}, records);
     drawKeyMap();
@@ -955,9 +1033,11 @@ function render() {
         };
       const activation = card("Actuation Point"),
         rapid = card("Rapid Trigger");
+      hwNode("p", activation, "Distance from rest until the key registers a press.", "hint");
       const trigger = $("actuation") || $("first"),
         modeSelector = $("mode");
       if (trigger) activation.append(trigger.closest(".field"));
+      if (mode === 1) hwNode("p", rapid, "Release slightly to reset the key, then press down again to repeat.", "hint");
       if (modeSelector) rapid.append(modeSelector.closest(".field"));
       for (const id of ["splitSensitivity", "press", "release", "first"])
         if ($(id) && !activation.contains($(id))) rapid.append($(id).closest(".field"));
@@ -971,6 +1051,10 @@ function render() {
     }
     if (tab === "rt" && mode === 0)
       hint("Rapid Trigger distances take effect when you enable a Rapid Trigger mode.");
+    if (tab === "rt" && mode === 1)
+      hint("Re-press is measured from where the key starts moving down again. Release is measured from where it starts moving up.");
+    if (tab === "tuning")
+      hint("Top and bottom dead zones ignore movement at either end of the switch’s travel.");
   } else if (tab === "remap") {
     const current = mixedValue(5),
       [row, text] = field("Assignment");
@@ -1226,7 +1310,8 @@ async function profilesPanel() {
       await refreshImportedProfile();
       notice("Imported settings verified on keyboard");
     });
-  if (typeof appendVendorProfiles === "function") appendVendorProfiles(formats);
+  const module = await loadPanelModule("./vendor-profile.js", ["appendVendorProfiles"], formats, "SparkLink profiles");
+  module?.appendVendorProfiles(formats);
 }
 function checkTesterScanAge(live) {
   if (!live.isConnected || tab !== "tester") return;
@@ -1252,8 +1337,9 @@ async function tick() {
       return;
     }
     if (!board) {
-      interval = 150;
-      if (!busy && !$("retryConnection").disabled && Date.now() - lastConnect > 2200) await connect();
+      interval = 2250;
+      if (window.browserUSB?.supported === false) return;
+      if (!busy && !$("retryConnection").disabled && Date.now() - lastConnect >= 2200) await connect();
       return;
     }
     if (busy) return;
@@ -1321,8 +1407,8 @@ async function saveEdits() {
   saveError = "";
   syncControls();
   try {
-    if (tab === "advanced") await advancedApply();
-    else if (tab === "macros") await macroApply();
+    if (tab === "advanced") await bindingEditor.advancedApply();
+    else if (tab === "macros") await bindingEditor.macroApply();
     else if (tab === "lighting" || tab === "device" || tab === "switches") await hardwareCommit();
     else if (tab === "profiles") {
       if ("name" in draft) {
@@ -1410,21 +1496,165 @@ function openView(next, lightingZone) {
 document.querySelectorAll("nav [data-tab]").forEach(button => {
   button.onclick = () => openView(button.dataset.tab);
 });
+function editProfileShortcuts() {
+  if (!canLeaveSwitchCalibration()) return;
+  return navigate(async () => {
+    if (changed()) await read();
+    const dialog = $("shortcutDialog"), slot = $("shortcutSlot"), bank = $("shortcutLayer");
+    const from = $("shortcutFrom"), to = $("shortcutKey"), apply = $("shortcutSave"), outcome = $("shortcutOutcome");
+    let mapping, system;
+    const slotCode = () => 61957 + Number(slot.value);
+    const shortName = pos => $("chooseKey").querySelector('option[value="' + pos + '"]').textContent;
+    const chord = pos => ["", "Fn + ", "Fn 2 + ", "Fn 3 + "][Number(bank.value)] + shortName(pos);
+
+    function preview() {
+      const destination = to.value, source = from.value;
+      const occupied = mapping?.[destination]?.[0];
+      const blocked = occupied >= 61696 && occupied <= 61699;
+      apply.disabled = occupied === undefined || blocked || occupied === slotCode();
+      if (occupied === undefined) outcome.textContent = "Choose the key to assign.";
+      else if (blocked) outcome.textContent = "This key changes layers. Choose another key to keep the layer accessible.";
+      else if (occupied === slotCode()) outcome.textContent = chord(destination) + " already selects " + profileLabel(+slot.value) + ".";
+      else {
+        const changes = [chord(destination) + " will select " + profileLabel(+slot.value) + "."];
+        if (+bank.value === 0 && occupied > 1) changes.push(chord(destination) + " will no longer send " + label(occupied) + ".");
+        if (source) changes.push(chord(source) + " will take its current assignment (" + label(occupied) + ").");
+        else if (+bank.value !== 0 && occupied > 1) changes.push("This replaces " + label(occupied) + " on " + chord(destination) + ".");
+        outcome.textContent = changes.join(" ");
+      }
+    }
+    function showKeys() {
+      const matches = Object.keys(mapping).filter(pos => mapping[pos][0] === slotCode());
+      from.replaceChildren(...matches.map(pos => new Option(chord(pos), pos)));
+      $("shortcutFromRow").hidden = matches.length < 2;
+      to.replaceChildren(new Option("Choose a key", ""), ...Object.keys(mapping).map(pos => new Option(shortName(pos), pos)));
+      to.value = from.value;
+      preview();
+    }
+    async function loadLayer() {
+      $("shortcutFields").disabled = true;
+      apply.disabled = true;
+      outcome.textContent = "Reading key assignments…";
+      try {
+        const view = await api("layer", {layer:+bank.value, withSystem:true});
+        mapping = view.mapping;
+        system = view.system;
+        $("shortcutContext").textContent = "Applies in " + profileLabel(board.profile) + " on " + (system ? "macOS" : "Windows") + ".";
+        showKeys();
+      } catch (error) {
+        mapping = null;
+        outcome.textContent = error.message;
+        to.replaceChildren();
+      } finally {
+        $("shortcutFields").disabled = false;
+      }
+    }
+    const preferredLayer = () => String(board.shortcutKeys?.find(([target]) => target === +slot.value)?.[1] ?? 1);
+    slot.replaceChildren(...Array.from({length:Math.min(board.count,4)}, (_, i) => new Option(profileLabel(i), i)));
+    slot.value = String(board.profile);
+    bank.value = preferredLayer();
+    slot.onchange = () => { bank.value = preferredLayer(); job(loadLayer); };
+    bank.onchange = () => job(loadLayer);
+    from.onchange = () => { to.value = from.value; preview(); };
+    to.onchange = preview;
+    apply.onclick = () => job(async () => {
+      const destination = to.value, source = from.value;
+      const occupied = mapping[destination][0];
+      if (+bank.value === 0 && occupied > 1 && !window.confirm(
+        "Change what " + shortName(destination) + " does without Fn?\n\nPressing it will switch to " +
+        profileLabel(+slot.value) + " instead of sending " + label(occupied) + ".",
+      )) return;
+      const codes = {[destination]:slotCode()};
+      if (source) codes[source] = mapping[destination][0];
+      const scope = {target:"remap", layer:+bank.value, system};
+      const stale = "The keymap changed. Close and reopen Profile shortcuts to read it again.";
+      let saved = false;
+      const close = dialog.querySelector('form[method="dialog"] button');
+      close.disabled = true;
+      dialog.oncancel = event => event.preventDefault();
+      $("shortcutFields").disabled = true;
+      apply.disabled = true;
+      try {
+        const originals = await api("snapshot", {...scope, positions:Object.keys(codes).map(pos => pos.split("-").map(Number))});
+        if (Object.keys(codes).some(pos => u16(bytes(originals[pos]),5) !== mapping[pos][0]))
+          throw Error(stale);
+        await api("save_selection", {...scope, originals, codes, returnVerified:true});
+        saved = true;
+        for (const [pos,value] of Object.entries(codes)) recordDelta(["layers",scope.layer,pos],mapping[pos][0],value,system);
+        board.shortcutKeys = await api("shortcuts");
+        showShortcuts();
+        if (tab === "remap") await read();
+        dialog.close();
+        notice("Profile shortcut saved to keyboard");
+      } catch (error) {
+        outcome.textContent = error.message;
+        if (error.message === stale || saved) mapping = null;
+        if (dialog.open && board && mapping) {
+          try {
+            const fresh = await api("layer", {layer:scope.layer, withSystem:true});
+            if (fresh.system !== system || Object.keys(mapping).some(pos => fresh.mapping[pos]?.[0] !== mapping[pos][0]))
+              throw Error(stale);
+            mapping = fresh.mapping;
+            preview();
+            outcome.textContent = error.message + " " + outcome.textContent;
+          } catch (refreshError) {
+            mapping = null;
+            outcome.textContent = refreshError.message;
+          }
+        }
+      } finally {
+        $("shortcutFields").disabled = !mapping;
+        close.disabled = false;
+        dialog.oncancel = null;
+      }
+    });
+    dialog.onclose = () => {
+      if (board) setTimeout(() => $("profileShortcut").focus({preventScroll:true}),0);
+    };
+    dialog.showModal();
+    await loadLayer();
+  });
+}
+$("profileShortcut").onclick = editProfileShortcuts;
+async function refreshProfile(slot) {
+  board.profile = slot;
+  draft = {};
+  clearTimeout(saveTimer);
+  clearTimeout(savedFeedbackTimer);
+  savedFeedbackTimer = 0;
+  saveError = "";
+  brightnessPreview = null;
+  quickState = null;
+  rgbFrameTime = null;
+  keyMapRecords = null;
+  undoLog.length = 0;
+  redoLog.length = 0;
+  $("profile").value = slot;
+  resetGraph();
+  board.shortcutKeys = await api("shortcuts");
+  showShortcuts();
+  await read();
+}
+async function followOnboardProfile() {
+  const change = externalProfile;
+  try {
+    if ($("shortcutDialog").open) $("shortcutDialog").close();
+    await refreshProfile(change.slot);
+    let message = "Switched to " + profileLabel(change.slot) + " on the keyboard.";
+    if (change.interrupted) message += " A save was interrupted. Check " + change.previous + " before editing it again.";
+    else if (change.pending) message += " Unapplied edits to " + change.previous + " were discarded.";
+    notice(message);
+  } finally {
+    if (externalProfile === change) externalProfile = null;
+  }
+}
 $("profile").onchange = () => {
   const slot = Number($("profile").value);
   $("profile").value = board.profile;
   if (!canLeaveSwitchCalibration()) return;
   navigate(async () => {
     if (!canLeaveSwitchCalibration()) return;
-    board.profile = await api("profile", { slot });
-    keyMapRecords = null;
-    board.shortcutKeys = await api("shortcuts");
-    showShortcuts();
-    undoLog.length = 0;
-    redoLog.length = 0;
-    $("profile").value = board.profile;
-    resetGraph();
-    await read();
+    await refreshProfile(await api("profile", { slot }));
   });
 };
 async function replay(from, to, backward) {

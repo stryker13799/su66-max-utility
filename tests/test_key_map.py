@@ -41,6 +41,8 @@ class KeyMapTests(unittest.TestCase):
                 if [2, 3] in data["positions"]:
                     time.sleep(0.38)
                 result = {f"{r}-{c}": records[f"{r}-{c}"] for r,c in data["positions"]}
+                if data.get("withBindings"):
+                    result = {"records": result, "bindings": {"2-2": 3}}
             elif action == "layer":
                 result = {"system":0,"mapping":{"2-2":[26,26],"2-3":[8,8]}}
             elif action == "telemetry":
@@ -84,6 +86,7 @@ class KeyMapTests(unittest.TestCase):
             expect(tab).to_be_focused()
             expect(page.get_by_role("radio",name="Re-press + release")).to_be_checked()
             expect(w).to_have_attribute("data-secondary","0.425")
+            self.assertEqual(w.evaluate("key => getComputedStyle(key,'::before').content"), '"0.425"')
             page.get_by_role("radio",name="Re-press",exact=True).check()
             expect(w).to_have_attribute("data-value","0.325")
             expect(e).to_have_attribute("data-value","Off")
@@ -124,6 +127,7 @@ class KeyMapTests(unittest.TestCase):
             page.locator("#press").fill("0.532")
             expect(w).to_have_attribute("data-value","0.532")
             expect(w).to_have_attribute("data-secondary","0.532")
+            self.assertEqual(w.evaluate("key => getComputedStyle(key,'::before').content"), '""')
             page.locator("#press").press("Enter")
             expect(page.locator("#saveStatus")).to_have_text("Saved to keyboard")
             self.assertEqual(saves,[{"release":623},{"release":532,"press":532}])
@@ -134,6 +138,29 @@ class KeyMapTests(unittest.TestCase):
             expect(fn2).to_have_attribute("aria-pressed","true")
             expect(page.locator("#profile")).to_be_enabled()
             expect(fn2).to_be_focused()
+            expect(page.get_by_role("button",name="Edit W · Mod Tap")).to_be_visible()
+            expect(page.locator("#code")).to_have_count(0)
+            page.route("**/advanced.js", lambda route: route.fulfill(
+                content_type="text/javascript", body="export const previousVersion = true;"
+            ), times=1)
+            page.get_by_role("button",name="Edit W · Mod Tap").click()
+            recovery = page.locator("#fields").get_by_role("button", name="Reload page")
+            expect(recovery).to_be_visible()
+            expect(page.locator("#message")).to_have_text("Advanced Keys unavailable")
+            with page.expect_navigation():
+                recovery.click()
+            expect(page.locator("#quickEffect")).to_be_enabled()
+            profile = page.locator("#profile")
+            for width in (320,390):
+                page.set_viewport_size({"width":width,"height":800})
+                for retry in (False,True):
+                    page.locator("#apply").evaluate("(button, retry) => { button.hidden = !retry; button.disabled = !retry; }", retry)
+                    profile.evaluate("select => select.selectedOptions[0].textContent = 'Competitive Rapid Trigger'")
+                    box = profile.bounding_box()
+                    profile.click(position={"x":box["width"]-4,"y":box["height"]/2},trial=True)
+                    page.locator("#profileShortcut").click(trial=True)
+                    if retry:
+                        page.locator("#apply").click(trial=True)
             browser.close()
 
     def test_first_browser_connection_disables_chooser_until_worker_is_ready(self):

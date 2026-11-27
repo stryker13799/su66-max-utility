@@ -19,7 +19,7 @@ function saveRecovery(value, parent) {
   a.textContent = "Download " + system + " recovery file";
   parent.append(a, document.createElement("br"));
 }
-function appendVendorProfiles(parent) {
+export function appendVendorProfiles(parent) {
   const box = document.createElement("section");
   box.className = "vendor-profiles";
   const heading = document.createElement("h3");

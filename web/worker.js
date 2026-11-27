@@ -86,14 +86,17 @@ navigator.hid.addEventListener("disconnect", event => {
 });
 let runtime;
 async function initialize() {
-  const py = await loadPyodide({indexURL:new URL("./runtime/",self.location).href});
-  py.registerJsModule("browser_usb",usb);
   const files = ["hid","studio","advanced","hardware","keycodes","profiles","vendor_profiles"];
-  await Promise.all(files.map(async name => {
-    const r = await fetch("./protocol/" + name + ".py");
-    if (!r.ok) throw Error("Could not load keyboard support. Reload this page.");
-    py.FS.writeFile(name + ".py",await r.text());
-  }));
+  const [py, sources] = await Promise.all([
+    loadPyodide({indexURL:new URL("./runtime/",self.location).href}),
+    Promise.all(files.map(async name => {
+      const response = await fetch("./protocol/" + name + ".py");
+      if (!response.ok) throw Error("Could not load keyboard support. Reload this page.");
+      return response.text();
+    })),
+  ]);
+  py.registerJsModule("browser_usb",usb);
+  files.forEach((name, index) => py.FS.writeFile(name + ".py", sources[index]));
   await py.runPythonAsync(`import json
 from studio import Studio
 studio = Studio()

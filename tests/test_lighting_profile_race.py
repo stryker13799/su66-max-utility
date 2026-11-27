@@ -95,4 +95,5 @@ class LightingProfileRaceTest(unittest.TestCase):
                     reply = json.load(response)
                 self.assertEqual(writes, expected_writes)
                 self.assertTrue(reply.get("refresh"), reply)
+                self.assertEqual(reply.get("activeProfile"), 1)
                 self.assertEqual(palettes[1], bytes(32))

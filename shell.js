@@ -63,7 +63,7 @@
     const offline = !board && node("status").textContent === "Keyboard offline";
     body.dataset.connection = board ? "online" : offline ? "offline" : "connecting";
     nav.querySelector('[data-tab="gamepad"]').hidden = !board?.gamepad;
-    node("offlinePanel").hidden = !offline;
+    node("offlinePanel").hidden = Boolean(board);
     node("retryConnection").hidden = window.browserUSB?.supported === false;
     node("connectInstructions").hidden = window.browserUSB?.supported === false;
     if (offline) {
@@ -78,9 +78,9 @@
     }
     const shortcuts = board?.shortcuts || {};
     const active = shortcuts[board?.profile] || [];
-    node("profileShortcut").hidden = !active.length;
-    node("profileShortcut").textContent = active[0] || "";
-    node("profileShortcut").title = active.join(" / ");
+    node("profileShortcut").hidden = !board;
+    node("shortcutCaption").textContent = active[0] || "Shortcuts";
+    node("profileShortcut").title = active.length ? "Edit profile shortcuts (" + active.join(" / ") + ")" : "Edit profile shortcuts";
     const slots = node("profileSlots");
     const profileState = JSON.stringify([board?.profile, board?.count, board?.names, shortcuts]);
     if (profileState === renderedProfiles) return;
@@ -91,7 +91,10 @@
       const heading = document.createElement("h2");
       heading.className = "profile-slots-heading";
       heading.textContent = "Onboard profiles";
-      slots.append(heading);
+      const caption = document.createElement("p");
+      caption.className = "profile-slots-caption";
+      caption.textContent = "Shortcuts shown for " + profileLabel(board.profile) + ".";
+      slots.append(heading, caption);
     }
     for (let slot = 0; slot < (board?.count || 0); slot++) {
       const button = document.createElement("button");

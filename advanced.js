@@ -1,14 +1,4 @@
 "use strict";
-const advancedModes = [
-  "No binding",
-  "Dynamic Keystroke",
-  "Multi-point trigger",
-  "Mod Tap",
-  "Toggle key",
-  "End trigger",
-  "SOCD / Snappy Tappy",
-  "Rapid Switch / Rappy Snappy",
-];
 const macroModes = [
   "Repeat on press",
   "Press again to restart",
@@ -81,7 +71,7 @@ function editorIssue() {
   }
   return "";
 }
-function editorReady() {
+export function editorReady() {
   return !editorIssue();
 }
 function commitNumber(input, update) {
@@ -373,7 +363,7 @@ function showAdvanced() {
     timing("Switch delay", 50);
   }
 }
-async function advancedRender() {
+export async function advancedRender() {
   const view = editorView(),
     generation = ++editorGeneration;
   const snapshot = await api("advanced_read");
@@ -387,7 +377,7 @@ async function advancedRender() {
   showAdvanced();
   notice("Read from keyboard");
 }
-async function advancedApply() {
+export async function advancedApply() {
   const view = editorView(),
     generation = editorGeneration;
   if (!editorReady()) throw Error(editorIssue());
@@ -720,7 +710,7 @@ function showMacro() {
   hwButton(hint, "Open Remap", () => openView("remap"));
   root.append(hint);
 }
-async function macroRender() {
+export async function macroRender() {
   const view = editorView(),
     generation = ++editorGeneration;
   const snapshot = await api("macro_read", { slot: selectedMacro });
@@ -734,7 +724,7 @@ async function macroRender() {
   showMacro();
   notice("Read from keyboard");
 }
-async function macroApply() {
+export async function macroApply() {
   const view = editorView(),
     generation = editorGeneration;
   if (!editorReady()) throw Error(editorIssue());

@@ -2,7 +2,7 @@
 
 // Classic pcap with raw USB packets (IANA link types 288 and 293-295).
 // For each non-control IN endpoint, keep only the count and first/last token times.
-function readPollingTrace(buffer) {
+export function readPollingTrace(buffer) {
   const view = new DataView(buffer);
   if (view.byteLength < 24) throw Error("The capture is missing its file header.");
   const magic = view.getUint32(0);
@@ -54,7 +54,7 @@ function readPollingTrace(buffer) {
     durationMs:(g.last - g.first) / 1000, hz:(g.count - 1) * 1e6 / (g.last - g.first)}));
 }
 
-function renderPollingDiagnostic(host) {
+export function renderPollingDiagnostic(host) {
   host.replaceChildren();
   const panel = hwCard(host, "Keyboard connection");
   function row(parent, title) {

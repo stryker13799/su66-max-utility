@@ -1,6 +1,7 @@
-# SU66 Max Utility
+# SU66 Max Configurator
 
 Configure an Everglide SU66 Max over USB with the Windows launcher or the browser edition.
+The original Everglide SU66 (non-Max) has no verified device definition in this configurator.
 [Open the web app](https://su66-max-utility.vercel.app).
 Quick Settings opens with the keyboard's live RGB output.
 Change the key backlight effect, brightness, animation speed and USB polling rate directly on this screen.
@@ -10,6 +11,7 @@ RGB Settings includes previews recorded from all 20 main backlight effects on fi
 Effects 17 through 20 produced no light during the idle recording.
 Actuation Point shows the activation distance on each key.
 Rapid Trigger shows re-press in the upper left and release in the lower right of each key.
+Equal re-press and release distances appear once.
 The map selector switches between these views and individual distances.
 **Off** means that key uses fixed actuation.
 On individual distance maps, the fill along a key's lower edge shows the distance as a fraction of its switch travel.
@@ -55,7 +57,12 @@ Release a slider, choose a color or finish a number with Enter or Tab to save it
 The toolbar shows the save status and lets you retry a failed write.
 WASD, Select all, Invert and multi-selection operate on supported group editors.
 On touch screens, turn on Multi-select to select individual keys together.
-The profile picker and My Profiles display shortcuts from the current keyboard layout.
+Select the shortcut beside the toolbar's profile picker to change which key switches profiles.
+Choose the destination profile, layer and key to see both assignments before saving.
+Moving a shortcut exchanges its assignment with the new key.
+The edit applies in the active onboard profile and OS layout.
+Pressing an onboard profile shortcut updates the open editor to the new profile.
+If you switch while an edit is unfinished, the editor names the previous profile and discards its pending edit.
 Each save checks the current setting before writing and reads back the result.
 Undo and Redo restore verified profile edits for the current session.
 Typing a name, tuning a key, remapping, editing macros or changing an RGB control records the affected settings for Undo.
