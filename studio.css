@@ -93,7 +93,7 @@ kbd,#profileShortcuts dd { padding: 3px 7px; border: 1px solid #484c4f; border-b
 .keyrow:last-of-type { margin-bottom: 0; }
 .key { position: relative; flex: var(--units,1) 1 0%; min-width: 0; height: clamp(30px,3.15vw,46px); padding: 0 1px; overflow: hidden; border: 0; border-radius: 3px; color: var(--key-fg,#fff); background: var(--key-rgb,#454a4e); line-height: 1; font-size: clamp(9px,.88vw,13px); font-weight: 550; white-space: nowrap; }
 .key:hover:not(:disabled) { outline:1px solid #ffffff9c; outline-offset:-2px; }
-#keyboard:not(.value-map) .key { color:#fff; -webkit-text-stroke:2px #101216de; paint-order:stroke fill; text-shadow:0 1px 2px #08090b; }
+#keyboard:not(.value-map) .key { color:#fff; -webkit-text-stroke:2.5px #101216; paint-order:stroke fill; text-shadow:0 1px 2px #08090b; }
 .key.selected { box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px #212326; }
 .key.selected::after { content: ""; position: absolute; top: 3px; right: 3px; border: 1px solid #141516; border-radius: 50%; width: clamp(5px,.58vw,8px); height: clamp(5px,.58vw,8px); background: white; }
 .key:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; z-index:1; }

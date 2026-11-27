@@ -104,6 +104,19 @@ function effectGallery(parent, effect, selectValue) {
   currentSample.setAttribute("aria-hidden", "true");
   hwNode("span", summary, "Browse effect previews");
   hwNode("p", gallery, "Recorded on an SU66 Max with the rainbow palette and no keys held. Select an effect to apply it.", "hint");
+  const play = hwButton(gallery, "Play previews", () => {
+    const playing = gallery.classList.toggle("playing");
+    play.textContent = playing ? "Pause previews" : "Play previews";
+    play.setAttribute("aria-pressed", String(playing));
+  });
+  play.className = "effect-play";
+  play.setAttribute("aria-pressed", "false");
+  gallery.addEventListener("toggle", () => {
+    if (gallery.open) return;
+    gallery.classList.remove("playing");
+    play.textContent = "Play previews";
+    play.setAttribute("aria-pressed", "false");
+  });
   const grid = hwNode("div", gallery, undefined, "effect-grid");
   for (const [index, name] of observedEffects.entries()) {
     const button = hwButton(grid, "", () => {
@@ -152,7 +165,7 @@ function hwPalettePlane(picker, swatches) {
   const disclosure = document.createElement("details");
   disclosure.className = "palette-disclosure";
   swatches.before(disclosure);
-  const summary = hwNode("summary", disclosure, "Choose a solid color");
+  const summary = hwNode("summary", disclosure, "Open solid color picker");
   const editor = hwNode("div", disclosure, undefined, "palette-editor");
   const plane = hwNode("div", editor, undefined, "palette-plane");
   plane.setAttribute("aria-hidden", "true");

@@ -289,6 +289,12 @@
     if (reduced.matches) duration = 0;
     queue();
   });
-  window.travelMotion = { reset, sample };
+  function select(label) {
+    if (current?.label === label) return;
+    if (current) reset();
+    setText("graphKey", label);
+    setText("signal", "Awaiting sample");
+  }
+  window.travelMotion = { reset, sample, select };
   reset();
 })();

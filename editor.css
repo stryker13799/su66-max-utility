@@ -98,6 +98,8 @@ body[data-view=quick] #motionSwitch { display: block; height: 90px; filter: gray
   .effect-grid button:is(:hover,:focus-visible) .effect-sample,
   .effect-gallery summary:is(:hover,:focus-visible) .effect-sample { animation: show-effect-frames 1.6s steps(1,end) infinite; }
 }
+.effect-play { margin: 0 0 9px; }
+.effect-gallery.playing[open] .effect-grid .effect-sample { animation: show-effect-frames 1.6s steps(1,end) infinite; }
 @keyframes show-effect-frames {
   0% { background-position-x: 0%; }
   25% { background-position-x: 33.333333%; }

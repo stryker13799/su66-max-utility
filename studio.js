@@ -272,6 +272,7 @@ function readTravelSettings(raw) {
     first: u16(p, 9),
     label: physical(),
   };
+  window.travelMotion?.select(travelSettings.label);
 }
 function reportTravel(depth, pressed) {
   if (!travelSettings?.max) return;
