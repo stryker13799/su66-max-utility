@@ -3,6 +3,7 @@
 import struct
 import sys
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -26,6 +27,7 @@ class KeyMapTests(unittest.TestCase):
             struct.pack_into("<H", raw, 23, 3600)
             records[position] = raw.hex()
         batches = []
+        saves = []
 
         def device(route):
             request = route.request.post_data_json
@@ -34,9 +36,21 @@ class KeyMapTests(unittest.TestCase):
                 result = dict(session=1, profile=0, count=1, minimum=1, firmware="test", keys=[[2, 2, 26],[2, 3, 8]], effects={"0":20}, names=["Test"], groups={}, factoryCodes=[], shortcutKeys=[])
             elif action == "snapshot":
                 batches.append(data["positions"])
+                if [2, 3] in data["positions"]:
+                    time.sleep(0.38)
                 result = {f"{r}-{c}": records[f"{r}-{c}"] for r,c in data["positions"]}
+            elif action == "layer":
+                result = {"system":0,"mapping":{"2-2":[26,26],"2-3":[8,8]}}
             elif action == "telemetry":
                 result = {"depth":0,"scan":None,"frame":None}
+            elif action == "save_selection":
+                saves.append(data["changes"])
+                result = {}
+                for pos in data["originals"]:
+                    raw = bytearray.fromhex(records[pos])
+                    for name, value in data["changes"].items():
+                        struct.pack_into("<H",raw,{"press":11,"release":13}[name],value)
+                    result[pos] = records[pos] = raw.hex()
             else:
                 self.fail(f"Unexpected device call: {action}")
             route.fulfill(json={"value":result})
@@ -47,19 +61,43 @@ class KeyMapTests(unittest.TestCase):
             page.route("**/api", device)
             page.goto("http://" + server.host)
             w, e = page.locator('[data-pos="2-2"]'), page.locator('[data-pos="2-3"]')
+            expect(page.get_by_role("radio",name="Live RGB")).to_be_checked()
+            expect(page.locator("#profile")).to_be_enabled()
+            self.assertEqual(batches, [[[2, 2]]])
+            page.locator("#release").fill("0.405")
+            actuation = page.get_by_role("radio",name="Actuation",exact=True)
+            actuation.check()
             expect(w).to_have_attribute("data-value","0.275")
-            expect(e).to_have_attribute("data-value","2")
+            expect(e).to_have_attribute("data-value","2.00")
+            expect(actuation).to_be_focused()
+            self.assertEqual(saves,[{"release":405}])
+            page.locator("#release").fill("0.425")
+            page.locator("#release").press("Enter")
+            expect(page.locator("#saveStatus")).to_have_text("On keyboard")
+            saves.clear()
             tab = page.locator('nav [data-tab="rt"]')
             tab.focus()
             tab.press("Enter")
             expect(page.locator("#profile")).to_be_enabled()
             expect(tab).to_be_focused()
+            expect(page.get_by_role("radio",name="Press + release")).to_be_checked()
+            expect(w).to_have_attribute("data-secondary","0.425")
             page.get_by_role("radio",name="Re-press").check()
             expect(w).to_have_attribute("data-value","0.325")
             expect(e).to_have_attribute("data-value","Off")
             page.get_by_role("radio",name="Release",exact=True).check()
             expect(w).to_have_attribute("data-value","0.425")
-            self.assertEqual(sum(len(batch) == 2 for batch in batches),1)
+            requests = len(batches)
+            left, right = w.bounding_box(), e.bounding_box()
+            page.mouse.move(left["x"]+10,left["y"]+10)
+            page.mouse.down()
+            page.mouse.move(right["x"]+10,right["y"]+15,steps=3)
+            page.mouse.up()
+            expect(page.locator("#selected")).to_have_text("2 keys selected")
+            expect(page.locator("#selectionBox")).to_be_hidden()
+            w.dblclick()
+            expect(page.locator("#selected")).to_have_text("W selected")
+            self.assertEqual(len(batches),requests)
             page.locator("#clearSelection").click()
             expect(page.locator("#chooseKey")).to_have_value("")
             page.locator("#reload").click()
@@ -75,6 +113,25 @@ class KeyMapTests(unittest.TestCase):
             page.locator("#release").fill("0.7319")
             expect(w).to_have_attribute("data-value","0.425")
             self.assertFalse(w.evaluate("cap => cap.hasAttribute('data-preview')"))
+            page.locator("#release").fill("0.623")
+            page.locator("#splitSensitivity").click()
+            expect(page.locator("#release")).to_have_count(0)
+            expect(page.locator("#press")).to_have_value("")
+            self.assertEqual(saves,[{"release":623}])
+            page.get_by_role("radio",name="Press + release").check()
+            page.locator("#press").fill("0.532")
+            expect(w).to_have_attribute("data-value","0.532")
+            expect(w).to_have_attribute("data-secondary","0.532")
+            page.locator("#press").press("Enter")
+            expect(page.locator("#saveStatus")).to_have_text("On keyboard")
+            self.assertEqual(saves,[{"release":623},{"release":532,"press":532}])
+            page.locator('[data-tab="remap"]').click()
+            fn2 = page.get_by_role("button",name="Fn 2",exact=True)
+            fn2.focus()
+            fn2.press("Enter")
+            expect(fn2).to_have_attribute("aria-pressed","true")
+            expect(page.locator("#profile")).to_be_enabled()
+            expect(fn2).to_be_focused()
             browser.close()
 
     def test_first_browser_connection_disables_chooser_until_worker_is_ready(self):

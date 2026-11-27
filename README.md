@@ -1,9 +1,16 @@
 # SU66 Max Utility
 
 Configure an Everglide SU66 Max over USB with the Windows launcher or the browser edition.
-In Quick Settings, Actuation Point or Rapid Trigger, choose **Actuation**, **Re-press** or **Release** above the keyboard to see each key's distance in millimeters.
+Quick Settings opens with the keyboard's live RGB output.
+Actuation Point shows the activation distance on each key.
+Rapid Trigger shows re-press in the upper left and release in the lower right of each key.
+The map selector switches between these views and individual distances.
 **Off** means that key uses fixed actuation.
-The fill along a key's lower edge shows the distance as a fraction of its switch travel.
+On individual distance maps, the fill along a key's lower edge shows the distance as a fraction of its switch travel.
+In the individual distance views, double-click a key or use **Select matching** to select other keys with the same displayed value.
+In the paired view, both distances must match.
+Drag a rectangle across the keyboard to select a group.
+Use **Split sensitivity** for separate re-press and release controls, or turn it off to set both distances with one edit.
 On small screens, select a key to read its exact values beneath the layout.
 
 ## Browser edition

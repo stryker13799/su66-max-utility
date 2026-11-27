@@ -16,6 +16,9 @@
 #motionContact { color: var(--muted); }
 #motionContact[data-pressed=true] { color: #8de5b5; }
 #motionSwitch { display: block; width: 100%; height: 137px; }
+body[data-view=quick] .motion-stage { background:transparent; border:0; padding:0; }
+body[data-view=quick] #motionSwitch { display:none; }
+body:not([data-view=quick]) #motionSwitch { filter:grayscale(1); }
 .motion-readout { flex-wrap: wrap; margin-top: 12px; }
 .meter .reading { margin: 0; }
 .meter .reading strong { font-size: clamp(25px,2.5vw,33px); }

@@ -20,9 +20,9 @@ This comparison uses the connected keyboard, SparkLink's deployed November 27, 2
 
 | Area | What you can do |
 | --- | --- |
-| Selection and key map | Select one key, a group, WASD or the whole board. Compare actuation, re-press and release distances directly on the keycaps or choose live RGB. |
+| Selection and key map | Quick Settings opens on live key backlighting. Drag to select a group, double-click a distance to select matches, or select WASD or the whole board. Rapid Trigger can show re-press and release together on each cap. |
 | Actuation Point | Set the fixed trigger depth and top/bottom dead zones for the selected keys. Fixed actuation and reset use one linked depth on this firmware. |
-| Rapid Trigger | Select continuous or interval triggering and set the initial actuation, upward release distance and downward re-press distance. |
+| Rapid Trigger | Select continuous or interval triggering and set the initial actuation. Edit re-press and release together or use Split sensitivity to adjust them independently. |
 | Input Tester | Watch the selected keycap and spring move with the measured depth. The trace shows four seconds of travel, with gaps when sampling pauses. Pressed keys are highlighted on the map. |
 | Remap | Edit the base layer and three Fn layers with ordinary keys, Ctrl/Shift/Alt/Win combinations, media, mouse, keyboard-control, profile, lighting and macro assignments. |
 | Advanced Keys | Configure Dynamic Keystroke, Multi-Point Trigger, Mod Tap, Toggle, End Trigger, SOCD and Rapid Switch. The four SOCD choices are last-input priority, first-key priority, second-key priority and neutral output. |

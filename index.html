@@ -94,7 +94,7 @@ SOFTWARE.
         <button type="button" class="icon-button" id="collapseNav" aria-label="Collapse navigation" title="Collapse navigation"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-sidebar"></use></svg></button>
       </div>
       <div class="device-card">
-        <div class="device-art"><canvas id="deviceMini" width="100" height="56" aria-hidden="true"></canvas></div>
+        <div class="device-art"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-keyboard"></use></svg></div>
         <div><small>Everglide</small><strong>SU66 Max</strong></div>
       </div>
       <nav aria-label="Keyboard configuration">
@@ -151,30 +151,40 @@ SOFTWARE.
         <p>Plug the keyboard in with a USB data cable and close any other keyboard editors. The utility will reconnect automatically.</p>
         <button id="retryConnection" type="button">Check connection</button>
       </section>
+      <section id="stage" aria-label="Physical keyboard layout">
+        <div id="remapLayers" role="group" aria-label="Remap layer" hidden>
+          <span>Layer</span>
+          <button type="button" data-layer="0">Base</button>
+          <button type="button" data-layer="1">Fn 1</button>
+          <button type="button" data-layer="2">Fn 2</button>
+          <button type="button" data-layer="3">Fn 3</button>
+        </div>
+        <form id="mapTools" class="map-tools" hidden>
+          <fieldset><legend>Key map</legend>
+            <label><input name="mapMetric" type="radio" value="rgb" checked>Live RGB</label>
+            <label><input name="mapMetric" type="radio" value="actuation">Actuation</label>
+            <label><input name="mapMetric" type="radio" value="rapid">Press + release</label>
+            <label><input name="mapMetric" type="radio" value="press">Re-press</label>
+            <label><input name="mapMetric" type="radio" value="release">Release</label>
+          </fieldset>
+          <label class="mobile-map">Key map <select id="mobileMapMetric"></select></label>
+          <span id="mapScale">Distances in mm</span>
+        </form>
+        <div class="board-scroll"><div id="keyboard" aria-label="Choose keys"><div class="waiting">Reading keyboard layout…</div></div></div>
+        <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><span id="mapDetail" hidden></span><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
+      </section>
       <div class="section-top">
         <h1 id="panelTitle">Quick Settings</h1>
         <div class="selection" aria-label="Key selection tools">
           <button type="button" id="touchSelect" aria-pressed="false">Multi-select</button>
           <button type="button" id="selectAll">Select all keys</button>
           <button type="button" id="selectWasd">WASD</button>
+          <button type="button" id="matchKeys" title="Select keys with the same displayed value" hidden>Select matching</button>
           <button type="button" id="invertSelection">Invert</button>
           <button type="button" id="clearSelection">Clear</button>
         </div>
       </div>
-      <section id="stage" aria-label="Physical keyboard layout">
-        <form id="mapTools" class="map-tools" hidden>
-          <fieldset><legend>Key map</legend>
-            <label><input name="mapMetric" type="radio" value="actuation" checked>Actuation</label>
-            <label><input name="mapMetric" type="radio" value="press">Re-press</label>
-            <label><input name="mapMetric" type="radio" value="release">Release</label>
-            <label><input name="mapMetric" type="radio" value="rgb">Live RGB</label>
-          </fieldset>
-          <span id="mapScale">Distances in mm</span>
-        </form>
-        <div class="board-scroll"><div id="keyboard" aria-label="Choose keys"><div class="waiting">Reading keyboard layout…</div></div></div>
-        <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><span id="mapDetail" hidden></span><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
-      </section>
-
+      <div id="selectionBox" aria-hidden="true" hidden></div>
       <div id="profileSlots" class="profile-slots" role="group" aria-label="Onboard profile slots" hidden></div>
       <div class="panels">
         <section class="panel editor" aria-labelledby="panelTitle">
@@ -199,7 +209,7 @@ SOFTWARE.
   <dialog id="helpDialog" aria-labelledby="helpTitle">
     <div class="panelhead"><h2 id="helpTitle">Using SU66 Max Utility</h2><button type="button" id="closeHelp" class="icon-button" aria-label="Close help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg></button></div>
     <h3>Select and edit keys</h3>
-    <p>Click a key on the map. Hold Ctrl or Shift while clicking to select more keys. With a keyboard, Tab to the map, move with the arrow keys and press Enter to select.</p>
+    <p>Click a key or drag a rectangle around several keys. Hold Ctrl or Shift to add to a group. On a distance map, double-click a key or choose Select matching to select every key with that value. With a keyboard, Tab to the map, move with the arrow keys and press Enter to select.</p>
     <h3>Onboard profiles</h3>
     <p>The profile picker switches the active slot on the keyboard. Its number also appears in the toolbar.</p>
     <dl id="profileShortcuts" hidden></dl>

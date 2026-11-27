@@ -237,6 +237,9 @@ function syncControls() {
   $("chooseKey").disabled = busy || !board;
   $("fields").inert = busy || !board;
   $("keyboard").inert = busy || !board;
+  $("remapLayers").inert = busy || !board;
+  $("mapTools").inert = busy || !board;
+  $("matchKeys").disabled = busy || !board || !selection.size || !keyMapRecords;
   document.querySelector("nav").inert = busy || !board;
   $("apply").hidden = !saveError || !changed();
   for (const id of ["selectAll", "selectWasd", "invertSelection", "clearSelection"])
@@ -346,7 +349,7 @@ async function job(task) {
   if (busy) return;
   const focused = document.activeElement;
   const focusTab = tab;
-  const refocus = focused?.closest("#keyboard, #fields");
+  const refocus = focused?.closest("#keyboard, #fields, #mapTools, #remapLayers");
   const navTarget = focused?.closest("nav [data-tab]");
   busy = true;
   editDeltas = [];
@@ -405,7 +408,11 @@ function layout() {
       button.dataset.legend = text;
       button.dataset.pos = row + "-" + col;
       picker.add(new Option(text, button.dataset.pos));
-      button.onclick = (event) =>
+      button.onclick = (event) => {
+        if (event.detail === 2 && tuningViews.has(tab) && mapControl.value !== "rgb") {
+          selectMatching(button.dataset.pos);
+          return;
+        }
         navigate(async () => {
           const id = posId(entry);
           if (
@@ -422,8 +429,9 @@ function layout() {
           }
           key = selection.has(id) || !selection.size ? entry : selectedKeys()[0];
           resetGraph();
-          await read();
+          await read({ reuseMap: true });
         });
+      };
       line.append(button);
     }
   }
@@ -490,6 +498,10 @@ function highlight() {
 const tuningViews = new Set(["quick", "rt", "tuning"]);
 let keyMapRecords = null;
 const mapControl = $("mapTools").elements.namedItem("mapMetric");
+const mobileMap = $("mobileMapMetric");
+for (const radio of mapControl)
+  mobileMap.add(new Option(radio.parentElement.textContent.trim(),radio.value));
+mobileMap.onchange = () => { mapControl.value = mobileMap.value; };
 const mapMetrics = {
   actuation: "Actuation",
   press: "Re-press",
@@ -499,12 +511,17 @@ function drawKeyMap() {
   const tuning = tuningViews.has(tab);
   $("mapTools").hidden = !tuning || !board;
   const metric = mapControl.value;
+  mobileMap.value = metric;
   const visible = tuning && metric !== "rgb";
+  const paired = metric === "rapid";
+  $("keyboard").classList.toggle("paired-map", visible && paired);
+  $("matchKeys").hidden = !visible || !board;
+  $("matchKeys").disabled = !selection.size || !keyMapRecords || busy;
   $("keyboard").classList.toggle("value-map", visible);
   $("mapScale").hidden = !visible;
   $("mapDetail").hidden = !visible;
   if (!visible || !board) return;
-  const mm = (n) => String(n / 1000);
+  const mm = (n) => (n / 1000).toFixed(n % 10 ? 3 : 2);
   let selectedDetail = "";
   let preview = false;
   for (const cap of $("keyboard").querySelectorAll(".key")) {
@@ -512,6 +529,8 @@ function drawKeyMap() {
     const raw = keyMapRecords?.[pos];
     if (!raw) {
       cap.dataset.value = "";
+      cap.dataset.secondary = "";
+      cap.removeAttribute("data-preview");
       cap.style.removeProperty("--depth-fill");
       continue;
     }
@@ -521,25 +540,37 @@ function drawKeyMap() {
     const rt = (edits.mode ?? p[4]) !== 0;
     const actuation = rt ? value("first",9) : value("actuation",5);
     const press = value("press",11), release = value("release",13);
-    const depth = {actuation, press, release}[metric];
+    const depth = paired ? press : {actuation, press, release}[metric];
     const active = metric === "actuation" || rt;
     const savedActive = metric === "actuation" || p[4] !== 0;
-    const savedOffset = metric === "actuation" ? (p[4] ? 9 : 5) : metric === "press" ? 11 : 13;
-    const unsaved = active !== savedActive || (active && depth !== u16(p,savedOffset));
+    const savedOffset = metric === "actuation" ? (p[4] ? 9 : 5) : metric === "press" || paired ? 11 : 13;
+    const unsaved = active !== savedActive || (active && (depth !== u16(p,savedOffset) || (paired && release !== u16(p,13))));
     cap.toggleAttribute("data-preview", unsaved);
     if (unsaved) preview = true;
     cap.dataset.value = active ? mm(depth) : "Off";
+    cap.dataset.secondary = paired && active ? mm(release) : "";
     cap.style.setProperty("--depth-fill", (active ? Math.min(100, 100 * depth / Math.max(1,u16(p,23))) : 0) + "%");
     const detail = "Actuation " + mm(actuation) + " mm" + (rt ? " · Re-press " + mm(press) + " mm · Release " + mm(release) + " mm" : " · Rapid Trigger off");
     cap.title = cap.dataset.legend + " · " + detail;
-    cap.setAttribute("aria-label", cap.dataset.legend + ", " + mapMetrics[metric] + " " + (active ? mm(depth) + " mm" : "off") + (unsaved ? ", unsaved preview" : ""));
+    const spoken = paired ? detail : mapMetrics[metric] + " " + (active ? mm(depth) + " mm" : "off");
+    cap.setAttribute("aria-label", cap.dataset.legend + ", " + spoken + (unsaved ? ", unsaved preview" : ""));
     if (pos === posId(key) && selection.has(pos)) selectedDetail = detail;
   }
   $("mapDetail").textContent = selection.size > 1 && selectedDetail ? physical() + " · " + selectedDetail : selectedDetail;
-  $("mapScale").textContent = preview ? "Preview in mm" : "Distances in mm";
+  $("mapScale").textContent = (preview ? "Preview in mm" : "Distances in mm") + (paired ? " · ↖ re-press / release ↘" : "");
 }
 $("mapTools").onchange = () => {
   highlight();
+  if (!board || mapControl.value === "rgb" || board.keys.every(k => keyMapRecords?.[posId(k)])) return;
+  const loadMap = async () => {
+    const missing = board.keys.filter(k => !keyMapRecords?.[posId(k)]);
+    if (!missing.length) return;
+    const records = await api("snapshot", {target:"tuning", positions:missing.map(k => k.slice(0,2))});
+    keyMapRecords = Object.assign(keyMapRecords || {}, records);
+    drawKeyMap();
+  };
+  if (changed() && editorValid() && !saveError) navigate(loadMap);
+  else job(loadMap);
 };
 async function connect() {
   await job(async () => {
@@ -578,7 +609,7 @@ async function navigate(task) {
   }
   return job(task);
 }
-async function read() {
+async function read({ reuseMap = false } = {}) {
   clearTimeout(saveTimer);
   saveError = "";
   draft = {};
@@ -587,7 +618,10 @@ async function read() {
   if (!tuningViews.has(tab)) keyMapRecords = null;
   $("fields").replaceChildren();
   if (!bulkTab() && selection.size !== 1) selection = new Set([posId(key)]);
+  $("remapLayers").hidden = tab !== "remap";
   if (tab === "remap") {
+    for (const button of $("remapLayers").querySelectorAll("button"))
+      button.setAttribute("aria-pressed", Number(button.dataset.layer) === layer);
     const current = await api("layer", { withSystem: true });
     layerMap = current.mapping;
     remapSystem = current.system;
@@ -624,10 +658,11 @@ async function read() {
         " reports no onboard gamepad. Xbox controller output and Wooting analog curves are unavailable on this SU66 Max.";
     return;
   }
-  const firstMap = tuningViews.has(tab) && !keyMapRecords;
+  const firstMap = tuningViews.has(tab) && mapControl.value !== "rgb" && board.keys.some(k => !keyMapRecords?.[posId(k)]);
   const positions = selectedKeys().map((k) => k.slice(0, 2));
   const targets = firstMap ? board.keys.map((k) => k.slice(0, 2)) : positions;
-  const records = targets.length ? await api("snapshot", {
+  const cached = reuseMap && !firstMap && tuningViews.has(tab) && keyMapRecords && positions.every(p => keyMapRecords[posId(p)]);
+  const records = cached ? keyMapRecords : targets.length ? await api("snapshot", {
     system: remapSystem,
     target: tab === "remap" ? "remap" : "tuning",
     positions: targets,
@@ -668,7 +703,7 @@ function update(field, value, initial, commit = true) {
   if (value === initial) delete draft[field];
   else draft[field] = value;
   if (tuningViews.has(tab)) {
-    if (["first","actuation","press","release"].includes(field))
+    if (mapControl.value !== "rgb" && !(mapControl.value === "rapid" && ["press","release"].includes(field)) && ["first","actuation","press","release"].includes(field))
       mapControl.value = field === "first" ? "actuation" : field;
     drawKeyMap();
   }
@@ -683,7 +718,7 @@ function mixedValue(offset, size = 2) {
   );
   return values.every((v) => v === values[0]) ? values[0] : null;
 }
-function numeric(name, id, initial, min, max, scale, unit) {
+function numeric(name, id, initial, min, max, scale, unit, linked = false) {
   const [row, text] = field(name),
     slider = document.createElement("input"),
     box = document.createElement("input");
@@ -712,9 +747,16 @@ function numeric(name, id, initial, min, max, scale, unit) {
     else if (box.validity.valid) slider.value = box.value;
     if (value === null && initial === null && input.validity.valid) {
       delete draft[id];
+      if (linked) delete draft.release;
       drawKeyMap();
       syncControls();
-    } else update(id, value, initial, false);
+    } else {
+      if (linked) {
+        if (value === mixedValue(13)) delete draft.release;
+        else draft.release = value;
+      }
+      update(id, value, linked ? mixedValue(11) : initial, false);
+    }
   };
   slider.oninput = () => change(slider);
   box.oninput = () => change(box);
@@ -731,6 +773,7 @@ function numeric(name, id, initial, min, max, scale, unit) {
   suffix.textContent = unit;
   row.append(slider, box, suffix);
 }
+let splitSensitivity = null, sensitivityScope = "";
 function render() {
   const p = bytes(original);
   $("fields").replaceChildren();
@@ -777,8 +820,38 @@ function render() {
         ["Release distance", "release", 13],
       );
     if (tab === "tuning") controls.push(["Top dead zone", "top", 15], ["Bottom dead zone", "bottom", 17]);
-    for (const [name, id, offset] of controls)
-      numeric(name, id, mixedValue(offset), offset >= 15 ? 0 : min, max, 1000, "mm");
+    const scope = [board.session,board.profile,...Object.keys(snapshots)].join("/");
+    if (scope !== sensitivityScope) {
+      splitSensitivity = null;
+      sensitivityScope = scope;
+    }
+    const split = splitSensitivity ?? Object.values(snapshots).some(raw => {
+      const record = bytes(raw);
+      return u16(record,11) !== u16(record,13);
+    });
+    for (const [name, id, offset] of controls) {
+      if (id === "press") {
+        const [row, label] = field("Split sensitivity");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.id = label.htmlFor = "splitSensitivity";
+        box.checked = split;
+        box.onchange = () => {
+          const next = box.checked;
+          box.checked = split;
+          navigate(() => {
+            splitSensitivity = next;
+            return read({reuseMap:true});
+          });
+        };
+        row.append(box);
+      }
+      if (!split && id === "release") continue;
+      const linked = !split && id === "press";
+      const value = mixedValue(offset);
+      numeric(linked ? "Re-press and release" : name, id, linked && value !== mixedValue(13) ? null : value,
+        offset >= 15 ? 0 : min, max, 1000, "mm", linked);
+    }
     if (tab === "quick") {
       const host = $("fields"),
         card = (heading) => {
@@ -795,7 +868,7 @@ function render() {
         modeSelector = $("mode");
       if (trigger) activation.append(trigger.closest(".field"));
       if (modeSelector) rapid.append(modeSelector.closest(".field"));
-      for (const id of ["press", "release", "first"])
+      for (const id of ["splitSensitivity", "press", "release", "first"])
         if ($(id) && !activation.contains($(id))) rapid.append($(id).closest(".field"));
       if (mode === 0) {
         const desc = document.createElement("p");
@@ -808,24 +881,6 @@ function render() {
     if (tab === "rt" && mode === 0)
       hint("Rapid Trigger distances take effect when you enable a Rapid Trigger mode.");
   } else if (tab === "remap") {
-    selectField(
-      "Layer",
-      "layer",
-      [
-        [0, "Base layer"],
-        [1, "Fn 1"],
-        [2, "Fn 2"],
-        [3, "Fn 3"],
-      ],
-      layer,
-      (v) => {
-        $("layer").value = layer;
-        navigate(async () => {
-          layer = v;
-          await read();
-        });
-      },
-    );
     const current = mixedValue(5),
       [row, text] = field("Assignment");
     const sel = document.createElement("select");
@@ -850,6 +905,38 @@ function render() {
     }
     sel.value = draft.code ?? current ?? "";
     sel.onchange = () => update("code", Number(sel.value), current);
+    const [searchRow, searchLabel] = field("Find an assignment");
+    const search = document.createElement("input");
+    search.type = "search";
+    search.id = searchLabel.htmlFor = "assignmentSearch";
+    search.placeholder = "Key, media, profile…";
+    searchRow.append(search);
+    const results = document.createElement("div");
+    results.className = "assignment-results";
+    const resultCount = document.createElement("output");
+    resultCount.className = "search-count";
+    $("fields").append(resultCount, results);
+    search.oninput = () => {
+      results.replaceChildren();
+      resultCount.textContent = "";
+      const term = search.value.trim().toLowerCase();
+      if (!term) return;
+      for (const opt of sel.querySelectorAll("optgroup option")) {
+        if (!(opt.label + " " + opt.parentElement.label).toLowerCase().includes(term)) continue;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = opt.label;
+        button.title = opt.parentElement.label;
+        button.onclick = () => {
+          sel.value = opt.value;
+          sel.dispatchEvent(new Event("change"));
+          sel.focus();
+        };
+        results.append(button);
+      }
+      const count = results.childElementCount;
+      resultCount.textContent = count === 1 ? "1 match" : count + " matches";
+    };
     const chord = document.createElement("details"),
       summary = document.createElement("summary");
     summary.textContent = "Modifier combination";
@@ -1148,7 +1235,7 @@ document.querySelectorAll("nav [data-tab]").forEach(
       if (tab !== b.dataset.tab)
         navigate(async () => {
           tab = b.dataset.tab;
-          if (tuningViews.has(tab)) mapControl.value = tab === "rt" ? "press" : "actuation";
+          if (tuningViews.has(tab)) mapControl.value = {quick:"rgb", rt:"rapid", tuning:"actuation"}[tab];
           resetGraph();
           await read();
         });
@@ -1216,14 +1303,79 @@ async function replay(from, to, backward) {
 }
 $("undo").onclick = () => job(() => replay(undoLog, redoLog, true));
 $("redo").onclick = () => job(() => replay(redoLog, undoLog, false));
+async function applySelection(entries, anchor = entries[0]) {
+  selection = new Set(entries.map(posId));
+  key = anchor || key;
+  resetGraph();
+  await read({ reuseMap: true });
+}
 function selectSet(entries) {
-  navigate(async () => {
-    selection = new Set(entries.map(posId));
-    key = entries[0] || key;
-    resetGraph();
-    await read();
+  return navigate(() => applySelection(entries));
+}
+function selectMatching(position) {
+  return navigate(() => {
+    const caps = $("keyboard").querySelectorAll(".key");
+    const selected = Array.from(caps).find(cap => cap.dataset.pos === position)?.dataset;
+    if (!selected?.value || !tuningViews.has(tab) || mapControl.value === "rgb") return;
+    const matching = new Set(Array.from(caps).filter(cap => cap.dataset.value === selected.value && cap.dataset.secondary === selected.secondary).map(cap => cap.dataset.pos));
+    return applySelection(board.keys.filter(k => matching.has(posId(k))), board.keys.find(k => posId(k) === position));
   });
 }
+$("matchKeys").onclick = () => selectMatching(posId(key));
+// A drag previews its rectangle locally. Only releasing the pointer changes the selection.
+const keybed = $("keyboard");
+let drag = null, suppressClick = false;
+keybed.addEventListener("pointerdown", event => {
+  suppressClick = false;
+  if (event.pointerType === "touch" || event.button !== 0 || !event.isPrimary || !bulkTab() || busy || !board) return;
+  drag = { id:event.pointerId, x:event.clientX, y:event.clientY, additive:event.ctrlKey || event.metaKey || event.shiftKey };
+});
+function dragBounds(event) {
+  const left = Math.min(drag.x,event.clientX), top = Math.min(drag.y,event.clientY);
+  return {left, top, right:Math.max(drag.x,event.clientX), bottom:Math.max(drag.y,event.clientY)};
+}
+window.addEventListener("pointermove", event => {
+  if (!drag || event.pointerId !== drag.id) return;
+  const rect = dragBounds(event);
+  if ($("selectionBox").hidden && Math.hypot(event.clientX-drag.x,event.clientY-drag.y) < 6) return;
+  const box = $("selectionBox");
+  if (box.hidden) keybed.setPointerCapture(drag.id);
+  box.hidden = false;
+  Object.assign(box.style, {left:rect.left+"px", top:rect.top+"px", width:(rect.right-rect.left)+"px", height:(rect.bottom-rect.top)+"px"});
+});
+function cancelDrag() {
+  if (drag && keybed.hasPointerCapture(drag.id)) keybed.releasePointerCapture(drag.id);
+  drag = null;
+  $("selectionBox").hidden = true;
+}
+window.addEventListener("pointerup", event => {
+  if (!drag || event.pointerId !== drag.id) return;
+  if (!$("selectionBox").hidden && board && !busy && bulkTab()) {
+    const rect = dragBounds(event);
+    const positions = new Set(drag.additive ? selection : []);
+    for (const cap of keybed.querySelectorAll(".key")) {
+      const b = cap.getBoundingClientRect();
+      if (b.right > rect.left && b.left < rect.right && b.bottom > rect.top && b.top < rect.bottom)
+        positions.add(cap.dataset.pos);
+    }
+    suppressClick = true;
+    selectSet(board.keys.filter(k => positions.has(posId(k))));
+  }
+  cancelDrag();
+});
+keybed.addEventListener("click", event => {
+  if (suppressClick && event.detail) event.stopImmediatePropagation();
+}, true);
+window.addEventListener("pointercancel", cancelDrag);
+window.addEventListener("blur", cancelDrag);
+$("remapLayers").onclick = event => {
+  const button = event.target.closest("button[data-layer]");
+  if (!button || Number(button.dataset.layer) === layer) return;
+  navigate(async () => {
+    layer = Number(button.dataset.layer);
+    await read();
+  });
+};
 $("selectAll").onclick = () => selectSet(board.keys);
 $("selectWasd").onclick = () => selectSet(board.keys.filter((k) => [26, 4, 22, 7].includes(k[2])));
 $("invertSelection").onclick = () => selectSet(board.keys.filter((k) => !selection.has(posId(k))));
