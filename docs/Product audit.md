@@ -15,7 +15,7 @@ Firmware installation, account sync and EchoRGB still open the vendor tools.
 | Edit actuation or Rapid Trigger | Tuning now edits first actuation when RT is active. Fixed mode edits the linked actuation and reset depth. An invalid four-decimal input keeps the last valid preview. A keyboard user can continue adjusting the same slider after autosave. |
 | Remap or edit Fn layers | The editor shows the current OS bank. Switching between Windows and macOS with a pending remap now invalidates that edit, including when the key has the same assignment on both banks. |
 | Use advanced bindings or macros | The app exposes seven advanced key modes and 16 macro slots. Paired bindings retain whole-profile Undo because both sides can change together. Ordinary macro edits record the changed slot. |
-| Change lighting | Routine effect, brightness, palette and individual LED edits record just the affected settings for Undo. A verified palette write reapplies the active effect. The hardware's numbered effect slots remain difficult to choose by name. |
+| Change lighting | Routine effect, brightness, palette and individual LED edits record just the affected settings for Undo. Recorded previews identify the numbered main backlight effects on firmware 0.1.3.0. |
 | Back up and restore | Native v2 files include the active OS layers and switch presets. SparkLink imports save a pre-import backup of both OS keymaps. Changing a preset during restore requires confirmation for the affected positions and flags those switches for physical calibration. |
 | Select keys on a small screen | The keyboard preserves the physical layout. A labeled picker on narrow or touch layouts makes all 66 positions reachable when the rendered keycaps are too small to tap accurately. |
 
@@ -59,9 +59,7 @@ Firmware installation, account sync and EchoRGB still open the vendor tools.
    Those operations affect the user's live setup.
 2. Validate the public SparkLink share-code round trip with a profile intended for publication.
    Local backup and restore have separate coverage and work offline.
-3. Improve RGB effect selection with visually verified examples of each numbered stock effect.
-   The board reports the slots, and assigning animation names from appearance alone could mislabel them.
-4. Check each advanced binding and macro playback mode with real key presses.
+3. Check each advanced binding and macro playback mode with real key presses.
    The file codec and saved records have broader coverage than physical behavior, especially for paired keys.
 
 The SU66 Max exposes no gamepad interface in the tested firmware.

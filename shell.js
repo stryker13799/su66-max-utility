@@ -76,8 +76,6 @@
       body.classList.remove("menu-open");
       node("menuShade").hidden = true;
     }
-    if (board) node("slotNumber").textContent = String(board.profile + 1).padStart(2, "0");
-    else node("slotNumber").textContent = "·";
     const shortcuts = board?.shortcuts || {};
     const active = shortcuts[board?.profile] || [];
     node("profileShortcut").hidden = !active.length;

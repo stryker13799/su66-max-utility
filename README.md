@@ -6,6 +6,8 @@ Quick Settings opens with the keyboard's live RGB output.
 Change the key backlight effect, brightness, animation speed and USB polling rate directly on this screen.
 The colored caps follow the keyboard's LEDs, and Input Tester shows physical presses.
 Pause preview freezes the on-screen colors while the keyboard keeps running its effect.
+RGB Settings includes previews recorded from all 20 main backlight effects on firmware 0.1.3.0.
+Effects 17 through 20 produced no light during the idle recording.
 Actuation Point shows the activation distance on each key.
 Rapid Trigger shows re-press in the upper left and release in the lower right of each key.
 The map selector switches between these views and individual distances.

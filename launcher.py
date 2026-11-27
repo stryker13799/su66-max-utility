@@ -18,6 +18,7 @@ ASSETS["/motion.css"] = ("motion.css", "text/css")
 ASSETS["/editor.css"] = ("editor.css", "text/css")
 ASSETS["/profile.css"] = ("profile.css", "text/css")
 ASSETS["/su66-max.webp"] = ("su66-max.webp", "image/webp")
+ASSETS["/observed-effects.webp"] = ("observed-effects.webp", "image/webp")
 for script in (
     "studio",
     "motion",

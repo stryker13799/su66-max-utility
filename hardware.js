@@ -80,13 +80,57 @@ function hwColor(parent, name, id, hex) {
   });
   return picker;
 }
-function effectName(index) {
-  return "Effect " + (index + 1);
+// Recorded on an SU66 Max at rest, main zone, firmware 0.1.3.0, rainbow palette.
+const observedEffects = [
+  "Fixed rainbow bands", "Moving columns", "Moving rows", "Mirrored sweep",
+  "Shaded diagonal bands", "Diagonal gradient", "Horizontal gradient", "Soft color wash",
+  "Soft color bands", "Two-color blocks", "Diagonal stripes", "Dark ribbons",
+  "Scattered rainbow", "Filling color field", "Scattered points", "Faint clusters",
+  "Dark at rest", "Dark at rest", "Dark at rest", "Dark at rest",
+];
+function hasEffectSamples(zone) {
+  return zone === 0 && board.firmware === "0.1.3.0" &&
+    board.effects[0] === observedEffects.length && board.effects[1] === 5;
+}
+function effectName(index, zone) {
+  const number = "Effect " + (index + 1);
+  const description = hasEffectSamples(zone) && observedEffects[index];
+  return description ? number + " · " + description : number;
+}
+function effectGallery(parent, effect, selectValue) {
+  const gallery = hwNode("details", parent, undefined, "effect-gallery");
+  const summary = hwNode("summary", gallery);
+  const currentSample = hwNode("span", summary, undefined, "effect-sample");
+  currentSample.setAttribute("aria-hidden", "true");
+  hwNode("span", summary, "Browse effect previews");
+  hwNode("p", gallery, "Recorded on an SU66 Max with the rainbow palette and no keys held. Select an effect to apply it.", "hint");
+  const grid = hwNode("div", gallery, undefined, "effect-grid");
+  for (const [index, name] of observedEffects.entries()) {
+    const button = hwButton(grid, "", () => {
+      if (Number(effect.value) !== index) selectValue(effect, index);
+      gallery.open = false;
+      summary.focus();
+    });
+    button.setAttribute("aria-label", effectName(index, 0));
+    const sample = hwNode("span", button, undefined, "effect-sample");
+    sample.style.setProperty("--sample-row", index);
+    sample.setAttribute("aria-hidden", "true");
+    hwNode("strong", button, String(index + 1).padStart(2, "0"));
+    hwNode("span", button, name);
+  }
+  function update() {
+    currentSample.style.setProperty("--sample-row", effect.value);
+    for (const [i, button] of Array.from(grid.children).entries())
+      button.setAttribute("aria-pressed", String(i === Number(effect.value)));
+  }
+  effect.addEventListener("change", update);
+  update();
 }
 function rainbowOption(picker) {
-  const button = hwButton(picker.parentElement, "Rainbow", () => {
+  const button = hwButton(picker.parentElement, "Use rainbow", () => {
     picker.value = "#000000";
     picker.dispatchEvent(new Event("change", { bubbles: true }));
+    text.focus({ preventScroll: true });
   });
   button.className = "rainbow-option";
   const text = $(picker.id + "Hex");
@@ -99,15 +143,17 @@ function rainbowOption(picker) {
       picker.syncHex();
     }
     const active = picker.rainbowSlot && picker.value === "#000000";
-    button.hidden = slot !== 0;
-    button.setAttribute("aria-pressed", String(active));
+    button.hidden = slot !== 0 || active;
     picker.classList.toggle("rainbow-color", active);
+    return active;
   };
 }
 function hwPalettePlane(picker, swatches) {
-  const editor = document.createElement("div");
-  editor.className = "palette-editor";
-  swatches.before(editor);
+  const disclosure = document.createElement("details");
+  disclosure.className = "palette-disclosure";
+  swatches.before(disclosure);
+  const summary = hwNode("summary", disclosure, "Choose a solid color");
+  const editor = hwNode("div", disclosure, undefined, "palette-editor");
   const plane = hwNode("div", editor, undefined, "palette-plane");
   plane.setAttribute("aria-hidden", "true");
   hwNode("i", plane);
@@ -181,7 +227,19 @@ function hwPalettePlane(picker, swatches) {
   hue.onchange = commit;
   picker.addEventListener("change", sync);
   sync();
-  return sync;
+  disclosure.ontoggle = () => {
+    if (disclosure.open && !summary.hidden && picker.value === "#000000") {
+      saturation = 1;
+      value = 1;
+      draw();
+    }
+  };
+  function showRainbow(active) {
+    if (summary.hidden === !active) return;
+    summary.hidden = !active;
+    disclosure.open = !active;
+  }
+  return { sync, showRainbow };
 }
 function hwRange(parent, name, id, initial) {
   const row = hwNode("div", parent, undefined, "field");
@@ -329,7 +387,7 @@ async function loadQuickHardware() {
   }
   const lighting = quickCard("Profile backlight", "Edit colors", () => openView("lighting", 0));
   const controls = hwNode("div", lighting, undefined, "quick-lights");
-  const effects = Array.from({length:board.effects[0]}, (_, i) => [i, effectName(i)]);
+  const effects = Array.from({length:board.effects[0]}, (_, i) => [i, effectName(i, 0)]);
   const effect = hwSelect(controls, "Lighting effect", "quickEffect", effects, state.base[1]);
   const brightness = hwRange(controls, "Brightness", "quickBrightness", state.base[2]);
   const speed = hwRange(controls, "Animation speed", "quickSpeed", state.base[3]);
@@ -454,19 +512,10 @@ async function hardwareRender() {
     };
     if (area === 1) hwStrip(zone.parentElement);
     const base = state.base;
-    const modeItems = Array.from({ length: board.effects[area] }, (_, i) => [i, effectName(i)]);
+    const modeItems = Array.from({ length: board.effects[area] }, (_, i) => [i, effectName(i, area)]);
     const effect = hwSelect(effectsCard, "Effect", "effect", modeItems, base[1]);
-    const effectSteps = hwNode("div", effect.parentElement, undefined, "effect-steps");
-    effectSteps.append(effect);
-    for (const [step, label] of [[-1, "Previous effect"], [1, "Next effect"]]) {
-      const button = hwButton(effectSteps, "", () => {
-        const index = (effect.selectedIndex + step + modeItems.length) % modeItems.length;
-        selectValue(effect, modeItems[index][0]);
-      });
-      button.className = step < 0 ? "previous" : "next";
-      button.setAttribute("aria-label", label);
-      button.title = label;
-    }
+    if (hasEffectSamples(area)) effectGallery(effectsCard, effect, selectValue);
+    else hwNode("p", effectsCard, "No recorded previews for this zone and firmware.", "hint");
     const powerItems = powerChoices(state.dual);
     const bank = hwSelect(lightCard, "LED power", "hwPower", powerItems, base[0]);
     bank.parentElement.classList.add("hw-native-choice");
@@ -524,7 +573,7 @@ async function hardwareRender() {
     }
     const picker = hwColor(colorCard, "Active color", "hwPaletteColor", colorAt(+slot.value));
     const syncRainbow = rainbowOption(picker);
-    const syncPlane = hwPalettePlane(picker, colors);
+    const plane = hwPalettePlane(picker, colors);
     const controls = [bank, effect, brightness, speed, direction, slot];
     function selectValue(input, value) {
       input.value = value;
@@ -546,9 +595,8 @@ async function hardwareRender() {
         btn.title = "Color " + (i + 1) + " · " + (rainbow ? "Rainbow" : hex.toUpperCase());
         btn.setAttribute("aria-label", btn.title);
       }
-      syncRainbow(+slot.value);
-      picker.labels[0].textContent = "Color " + (+slot.value + 1) +
-        (slot.value === "0" && colorAt(0) === "#000000" ? " · Rainbow" : "");
+      plane.showRainbow(syncRainbow(+slot.value));
+      picker.labels[0].textContent = "Color " + (+slot.value + 1);
       visibility.textContent =
         Number(bank.value) === 0
           ? "LED power is off. Enable a bank to see this zone."
@@ -571,7 +619,7 @@ async function hardwareRender() {
         picker.dataset.slot = slot.value;
         picker.value = colorAt(+slot.value);
         picker.syncHex();
-        syncPlane();
+        plane.sync();
       }
       repaint();
       addChange(

@@ -8,6 +8,12 @@
   box-shadow: inset 0 1px #44464b, inset 0 -3px #222326, 0 6px #17181b, 0 7px #313236;
 }
 #stage :is(.key,.value-map .key) { height: clamp(34px,4.85cqw,47px); }
+@media (min-width: 960px) {
+  #stage .paired-map .key { height: 53px; }
+  #stage .value-map .key::after, #stage .paired-map .key::before {
+    color: #f4f3ff; font-size: 11px; font-variant-numeric: tabular-nums;
+  }
+}
 #stage .board-scroll { padding-bottom: 14px; }
 #stage :is(.stagefoot,#remapLayers) { max-width: var(--board-width); }
 #stage .map-tools { justify-content: center; flex-wrap: wrap; gap: 5px 10px; }
@@ -23,7 +29,7 @@
   border: 0; border-radius: 3px; background: transparent; color: var(--accent); font-size: 13px;
 }
 #quickHardware .quick-card-head button:hover { text-decoration: underline; text-underline-offset: 3px; }
-#quickHardware .quick-card-head button::after, .effect-steps button::after {
+#quickHardware .quick-card-head button::after, .effect-gallery summary::after {
   content: ""; display: inline-block; width: 6px; height: 6px;
   border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg);
 }
@@ -34,7 +40,10 @@ body[data-view=quick] .panels .meter { order: 0; }
 .meter:has(#signal[data-stale]) #motionSwitch { visibility: hidden; }
 #quickHardware .hw-card, .rgb-workbench .hw-card { border: 1px solid var(--line); }
 #quickHardware select, .rgb-workbench :is(select,.hw-hex) { min-height: 36px; }
-#quickHardware .quick-lights { align-items: end; }
+#quickHardware .quick-lights {
+  align-items: end;
+  grid-template-columns: minmax(252px,1.3fr) repeat(2,minmax(0,1fr)) minmax(94px,.85fr);
+}
 :is(#quickHardware,.rgb-workbench) .field input[type=range] {
   appearance: none; height: 36px; cursor: pointer; background: transparent;
 }
@@ -60,12 +69,45 @@ body[data-view=quick] #motionSwitch { display: block; height: 90px; filter: gray
 .rgb-workbench .hw-card :is(label,summary) { font-size: 13px; }
 .rgb-workbench .hw-visibility, .rgb-workbench .hint { line-height: 1.45; }
 .rgb-workbench .hw-visibility { margin: 8px 0 0; }
-.effect-steps { display: inline-flex; align-items: stretch; gap: 3px; }
-.rgb-workbench .field:has(.effect-steps) { flex-wrap: wrap; }
-.effect-steps #effect { flex: 0 0 auto; width: auto; min-width: 8em; max-width: none; margin-right: 3px; }
-.effect-steps button { display: grid; place-items: center; width: 34px; padding: 0; }
-.effect-steps button.previous::after { transform: rotate(-135deg); }
+.rgb-workbench .field:has(#effect) { flex-wrap: wrap; }
+.rgb-workbench #effect { width: auto; max-width: 100%; }
+.effect-gallery summary {
+  display: flex; align-items: center; gap: 10px; min-height: 38px; width: fit-content; max-width: 100%;
+  padding: 4px 8px; background: var(--raised); border: 1px solid var(--line); border-radius: 5px;
+}
+.effect-gallery summary .effect-sample { width: 72px; }
+.effect-gallery summary::after { margin: 0 2px 3px 6px; transform: rotate(135deg); }
+.effect-gallery[open] summary::after { margin-bottom: -2px; transform: rotate(-45deg); }
+.effect-gallery summary::-webkit-details-marker { display: none; }
+.effect-sample {
+  display: block; aspect-ratio: 150 / 49; border-radius: 3px;
+  background: #27292d url("observed-effects.webp") no-repeat;
+  background-size: 400% 2000%; background-position: 0 calc(var(--sample-row) * 100% / 19);
+}
+.effect-gallery .hint { margin: 9px 0; }
+.effect-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(100px,1fr)); gap: 6px; }
+.effect-grid button {
+  display: grid; grid-template-columns: auto minmax(0,1fr); align-content: start; align-items: baseline;
+  gap: 4px 5px; padding: 5px; border: 1px solid var(--line); text-align: left; line-height: 1.25;
+}
+.effect-grid .effect-sample { width: 100%; grid-column: 1/-1; }
+.effect-grid strong { font: 600 11px/1.4 Consolas,monospace; color: var(--accent); }
+.effect-grid button span:last-child { font-size: 12px; }
+.effect-grid button[aria-pressed=true] { outline: 1px solid var(--accent); outline-offset: -1px; }
+@media (prefers-reduced-motion:no-preference) {
+  .effect-grid button:is(:hover,:focus-visible) .effect-sample,
+  .effect-gallery summary:is(:hover,:focus-visible) .effect-sample { animation: show-effect-frames 1.6s steps(1,end) infinite; }
+}
+@keyframes show-effect-frames {
+  0% { background-position-x: 0%; }
+  25% { background-position-x: 33.333333%; }
+  50% { background-position-x: 66.666667%; }
+  75% { background-position-x: 100%; }
+}
 .palette-editor { display: grid; gap: 5px; }
+#fields .palette-disclosure { margin: 0; }
+#fields .palette-disclosure summary { width: fit-content; padding: 5px 0; color: var(--accent); font-size: 13px; }
+.palette-disclosure:has(summary:not([hidden])) .palette-plane i { visibility: hidden; }
 .palette-plane {
   position: relative; height: clamp(110px,12vw,152px); overflow: hidden;
   border: 1px solid #ffffff26; border-radius: 6px; cursor: crosshair; touch-action: none;
@@ -107,6 +149,7 @@ body[data-view=quick] #motionSwitch { display: block; height: 90px; filter: gray
   #quickHardware .hw-card, .rgb-workbench .hw-card { padding: 14px; }
   #quickHardware .quick-card-head { margin-bottom: 6px; }
   #quickHardware .quick-card-head button { min-height: 34px; }
+  #quickHardware .field:has(:is(#quickEffect,#quickPower)) { grid-column: 1/-1; }
 
   .rgb-color .hw-swatches .hw-swatch { height: 35px; }
 }

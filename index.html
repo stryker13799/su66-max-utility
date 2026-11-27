@@ -148,14 +148,13 @@ SOFTWARE.
         <button type="button" id="expandNav" class="icon-button" aria-label="Show navigation" title="Show navigation"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-sidebar"></use></svg></button>
         <div class="settings-context" hidden><span>SU66 Max</span><span aria-hidden="true">/</span>Settings</div>
         <div class="profile">
-          <span class="profile-icon" id="slotNumber" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="#i-keyboard"></use></svg></span>
           <label class="profile-detail"><span>Active onboard profile</span><select id="profile" disabled><option>Waiting for keyboard</option></select></label>
           <kbd id="profileShortcut" title="Keyboard shortcut for this profile" hidden></kbd>
         </div>
         <div class="primary-actions">
           <span id="saveStatus" role="status" aria-live="polite" data-state="offline">Connecting</span>
-          <button type="button" id="undo" class="icon-button" disabled title="Undo last profile edit" aria-label="Undo last profile edit">↶</button>
-          <button type="button" id="redo" class="icon-button" disabled title="Redo profile edit" aria-label="Redo profile edit">↷</button>
+          <button type="button" id="undo" class="icon-button" disabled title="Undo last profile edit" aria-label="Undo last profile edit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-5 5 5 5M4 10h10a5 5 0 0 1 0 10h-2"/></svg></button>
+          <button type="button" id="redo" class="icon-button" disabled title="Redo profile edit" aria-label="Redo profile edit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5m5-5H10a5 5 0 0 0 0 10h2"/></svg></button>
           <button type="button" id="reload" class="icon-button" title="Reload settings from keyboard" aria-label="Reload settings from keyboard"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"></use></svg></button>
           <button type="button" id="apply" hidden disabled>Retry save</button>
         </div>
@@ -245,7 +244,7 @@ SOFTWARE.
     <h3>Select and edit keys</h3>
     <p>Click a key or drag a rectangle around several keys. Hold Ctrl or Shift to add to a group. On a distance map, double-click a key or choose Select matching to select every key with that value. With a keyboard, Tab to the map, move with the arrow keys and press Enter to select.</p>
     <h3>Onboard profiles</h3>
-    <p>The profile picker switches the active slot on the keyboard. Its number also appears in the toolbar.</p>
+    <p>Choose an onboard slot in the toolbar, or use its keyboard shortcut.</p>
     <dl id="profileShortcuts" hidden></dl>
   </dialog>
   <script src="motion.js"></script>

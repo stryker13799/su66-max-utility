@@ -522,7 +522,7 @@ function updateRgbCaption() {
   if (rgbPaused) text = "Preview paused. Keyboard lighting continues.";
   else if (tab === "quick" && brightnessPreview !== null) text = "Brightness preview · " + brightnessPreview + "%";
   else if (rgbFrameTime === null) text = "Waiting for keyboard lighting.";
-  else if (performance.now() - rgbFrameTime >= 750) text = "Last received lighting. Waiting for a new frame.";
+  else if (performance.now() - rgbFrameTime >= 750) text = "Showing the last lighting frame from your keyboard.";
   else text = "Colors show the keyboard’s live backlight.";
   if (caption.textContent !== text) caption.textContent = text;
 }
@@ -1152,7 +1152,7 @@ async function profilesPanel() {
   profileLighting = await api("hw_light", {area:0, positions:[]});
   const section = hwNode("div", settings, undefined, "profile-light");
   hwNode("h2", section, "Profile lighting");
-  hwNode("p", section, effectName(profileLighting.base[1]) + " · " + profileLighting.base[2] + "% brightness", "hint");
+  hwNode("p", section, effectName(profileLighting.base[1], 0) + " · " + profileLighting.base[2] + "% brightness", "hint");
   const slot = profileLighting.base[5];
   const stored = () => "#" + hwHex(profileLighting.palette.slice(slot * 4, slot * 4 + 3).reverse());
   const picker = hwColor(section, "Effect palette color " + (slot + 1), "profileColor", stored());

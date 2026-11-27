@@ -73,7 +73,7 @@ class RGBEditorTests(unittest.TestCase):
             }""")
             self.assertEqual(colors, [1,2])
             emit_frames = False
-            expect(page.locator("#rgbCaption")).to_contain_text("Waiting for a new frame")
+            expect(page.locator("#rgbCaption")).to_contain_text("last lighting frame")
             emit_frames = True
             expect(page.locator("#rgbCaption")).to_contain_text("live backlight")
             page.get_by_role("button",name="Pause preview").click()
@@ -124,9 +124,9 @@ class RGBEditorTests(unittest.TestCase):
                 profile=0,
                 count=4,
                 minimum=1,
-                firmware="test",
+                firmware="0.1.3.0",
                 keys=[[2, 2, 26]],
-                effects={"0": 20},
+                effects={"0": 20, "1": 5},
                 names=[""] * 4,
                 groups={},
                 factoryCodes=[],
@@ -153,6 +153,10 @@ class RGBEditorTests(unittest.TestCase):
                 offset = data["slot"] * 4
                 palette[offset : offset + 3] = bytes.fromhex(data["color"][1:])[::-1]
                 result = True
+            elif action == "hw_light_base":
+                self.assertEqual(data["original"], replies["hw_light"]["base"])
+                replies["hw_light"]["base"] = data["values"]
+                result = True
             elif action == "profile_export":
                 exports.append(action)
                 result = profile
@@ -170,6 +174,19 @@ class RGBEditorTests(unittest.TestCase):
             page.route("**/api", device)
             page.goto("http://" + server.host)
             page.locator('[data-tab="lighting"]').click()
+            gallery = page.locator(".effect-gallery")
+            gallery.locator("summary").press("Enter")
+            expect(gallery.get_by_role("button")).to_have_count(20)
+            expect(gallery.get_by_role("button",name="Effect 20 · Dark at rest")).to_be_visible()
+            gallery.get_by_role("button",name="Effect 3 · Moving rows").press("Enter")
+            expect(page.locator("#effect")).to_have_value("2")
+            expect(page.locator("#saveStatus")).to_have_attribute("data-state","saved")
+            self.assertEqual(replies["hw_light"]["base"], [3, 2, 80, 0, 0, 1])
+            expect(gallery.locator("summary")).to_be_focused()
+            page.locator("#area").select_option("1")
+            expect(gallery).to_have_count(0)
+            expect(page.locator("#effect option")).to_have_count(5)
+            page.locator("#area").select_option("0")
             color = page.get_by_label("Active color hex code")
             color.fill("#451e31")
             color.press("End")
