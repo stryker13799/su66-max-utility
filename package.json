@@ -1,0 +1,8 @@
+{
+  "name": "su66-max-utility",
+  "private": true,
+  "scripts": { "build": "node web/build.mjs" },
+  "dependencies": {
+    "pyodide": "0.29.3"
+  }
+}

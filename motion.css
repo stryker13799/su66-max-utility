@@ -21,7 +21,7 @@
 .meter .reading strong { font-size: clamp(25px,2.5vw,33px); }
 .motion-reference { display: grid; gap: 3px; font-size: 11px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 #motionThreshold:not(:empty)::before {
-  content: ""; display: inline-block; width: 8px; height: 2px; margin: 0 5px 3px 0; background: var(--gold);
+  content: ""; display: inline-block; width: 8px; height: 2px; margin: 0 5px 3px 0; background: var(--accent);
 }
 .meter #graph { width: 100%; height: 31px; margin: 8px 0 3px; }
 .meter .graphfoot { justify-content: flex-end; }

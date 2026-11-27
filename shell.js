@@ -39,8 +39,6 @@
       ? (additive ? "Tap keys to add or remove them" : "Tap a key to edit it")
       : multiple ? "Ctrl or Shift + click to select more"
       : (active === "tester" ? "Press a key to see its travel" : "Choose a key to edit its assignment");
-    node("railDevice").classList.toggle("current", active === "device");
-    node("railKeyboard").classList.toggle("current", active !== "device");
   }
 
   window.refreshShell = () => {
@@ -48,7 +46,6 @@
     const offline = !board && node("status").textContent === "Keyboard offline";
     body.dataset.connection = board ? "online" : offline ? "offline" : "connecting";
     nav.querySelector('[data-tab="gamepad"]').hidden = !board?.gamepad;
-    node("railDevice").disabled = !board;
     node("offlinePanel").hidden = !offline;
     if (offline) node("offlineReason").textContent = node("keyboard").textContent.trim();
     if (board) node("slotNumber").textContent = String(board.profile + 1).padStart(2, "0");
@@ -101,7 +98,12 @@
     control.setAttribute("aria-pressed", String(control.getAttribute("aria-pressed") !== "true"));
     updateNavigation();
   };
-  node("retryConnection").onclick = () => connect();
+  node("retryConnection").onclick = async () => {
+    try {
+      if (window.browserUSB) await window.browserUSB.pair();
+      await connect();
+    } catch (error) { offline(error.message); }
+  };
   new MutationObserver(window.refreshShell).observe(node("status"), { childList: true, attributes: true });
   new MutationObserver(updateNavigation).observe(node("fields"), { childList: true });
   new MutationObserver(() => {
@@ -123,16 +125,6 @@
     );
   });
 
-  node("railKeyboard").onclick = () => {
-    if (small.matches) showMenu(true);
-    else {
-      showMenu(true);
-      nav.querySelector('[data-tab="quick"]').click();
-    }
-  };
-  node("railDevice").onclick = () => {
-    if (!nav.inert) nav.querySelector('[data-tab="device"]').click();
-  };
   nav.addEventListener("click", (e) => {
     if (small.matches && e.target.closest("[data-tab]")) closeMenu();
   });

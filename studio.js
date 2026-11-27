@@ -274,6 +274,7 @@ function reportTravel(depth, pressed) {
   window.travelMotion?.sample({ time: performance.now(), depth, pressed, label, max, threshold, preview });
 }
 function offline(message) {
+  keyMapRecords = null;
   clearTimeout(saveTimer);
   saveError = "";
   board = null;
@@ -317,14 +318,17 @@ async function api(action, more = {}) {
   };
   let reply;
   try {
-    const response = await fetch("/api", {
+    if (window.browserUSB) reply = await window.browserUSB.request(action,data);
+    else {
+      const response = await fetch("/api", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Switchboard": "1" },
       body: JSON.stringify({ action, data }),
     });
-    reply = await response.json();
-  } catch {
-    const message = "Local USB service is offline. Open Switchboard.exe to reconnect.";
+      reply = await response.json();
+    }
+  } catch (error) {
+    const message = window.browserUSB ? error.message : "Local USB service is offline. Open SU66 Max Utility.exe to reconnect.";
     if (!background || version === context) offline(message);
     throw Error(message);
   }
@@ -380,6 +384,7 @@ async function job(task) {
   }
 }
 function layout() {
+  keyMapRecords = null;
   const root = $("keyboard");
   root.replaceChildren();
   const picker = $("chooseKey");
@@ -460,6 +465,7 @@ $("keyboard").addEventListener("keydown", (event) => {
 });
 function highlight() {
   document.querySelectorAll(".key").forEach((b) => {
+    b.removeAttribute("aria-label");
     const active = selection.has(b.dataset.pos);
     b.classList.toggle("selected", active);
     b.setAttribute("aria-pressed", active);
@@ -477,7 +483,56 @@ function highlight() {
   });
   $("selected").textContent =
     selection.size === 1 ? physical() + " selected" : selection.size + " keys selected";
+  drawKeyMap();
 }
+const tuningViews = new Set(["quick", "rt", "tuning"]);
+let keyMapRecords = null;
+const mapControl = $("mapTools").elements.namedItem("mapMetric");
+const mapMetrics = {
+  actuation: "Actuation",
+  press: "Re-press",
+  release: "Release",
+};
+function drawKeyMap() {
+  const tuning = tuningViews.has(tab);
+  $("mapTools").hidden = !tuning || !board;
+  const metric = mapControl.value;
+  const visible = tuning && metric !== "rgb";
+  $("keyboard").classList.toggle("value-map", visible);
+  $("mapScale").hidden = !visible;
+  $("mapScale").textContent = changed() ? "Preview in mm" : "Distances in mm";
+  $("mapDetail").hidden = !visible;
+  if (!visible || !board) return;
+  const mm = (n) => String(n / 1000);
+  let selectedDetail = "";
+  for (const cap of $("keyboard").querySelectorAll(".key")) {
+    const pos = cap.dataset.pos;
+    const raw = keyMapRecords?.[pos];
+    if (!raw) {
+      cap.dataset.value = "";
+      cap.style.removeProperty("--depth-fill");
+      continue;
+    }
+    const p = bytes(raw);
+    const edits = selection.has(pos) ? draft : {};
+    const value = (name, offset) => Number.isInteger(edits[name]) ? edits[name] : u16(p,offset);
+    const rt = (edits.mode ?? p[4]) !== 0;
+    const actuation = rt ? value("first",9) : value("actuation",5);
+    const press = value("press",11), release = value("release",13);
+    const depth = {actuation, press, release}[metric];
+    const active = metric === "actuation" || rt;
+    cap.dataset.value = active ? mm(depth) : "Off";
+    cap.style.setProperty("--depth-fill", (active ? Math.min(100, 100 * depth / Math.max(1,u16(p,23))) : 0) + "%");
+    const detail = "Actuation " + mm(actuation) + " mm" + (rt ? " · Re-press " + mm(press) + " mm · Release " + mm(release) + " mm" : " · Rapid Trigger off");
+    cap.title = cap.dataset.legend + " · " + detail;
+    cap.setAttribute("aria-label", cap.dataset.legend + ", " + mapMetrics[metric] + " " + (active ? mm(depth) + " mm" : "off"));
+    if (pos === posId(key) && selection.has(pos)) selectedDetail = detail;
+  }
+  $("mapDetail").textContent = selection.size > 1 && selectedDetail ? physical() + " · " + selectedDetail : selectedDetail;
+}
+$("mapTools").onchange = () => {
+  highlight();
+};
 async function connect() {
   await job(async () => {
     lastConnect = Date.now();
@@ -521,6 +576,7 @@ async function read() {
   draft = {};
   original = "";
   snapshots = {};
+  if (!tuningViews.has(tab)) keyMapRecords = null;
   $("fields").replaceChildren();
   if (!bulkTab() && selection.size !== 1) selection = new Set([posId(key)]);
   if (tab === "remap") {
@@ -564,11 +620,18 @@ async function read() {
     $("fields").textContent = "Select one or more keys on the keyboard to edit their settings.";
     return;
   }
-  snapshots = await api("snapshot", {
+  const firstMap = tuningViews.has(tab) && !keyMapRecords;
+  const positions = selectedKeys().map((k) => k.slice(0, 2));
+  const records = await api("snapshot", {
     system: remapSystem,
     target: tab === "remap" ? "remap" : "tuning",
-    positions: selectedKeys().map((k) => k.slice(0, 2)),
+    positions: firstMap ? board.keys.map((k) => k.slice(0, 2)) : positions,
   });
+  if (tuningViews.has(tab)) {
+    keyMapRecords = Object.assign(keyMapRecords || {}, records);
+    drawKeyMap();
+  }
+  snapshots = Object.fromEntries(positions.map(p => [posId(p), records[posId(p)]]));
   original = snapshots[posId(key)];
   if (tab !== "remap") readTravelSettings(original);
   render();
@@ -595,6 +658,11 @@ function selectField(name, id, items, selected, change) {
 function update(field, value, initial, commit = true) {
   if (value === initial) delete draft[field];
   else draft[field] = value;
+  if (tuningViews.has(tab)) {
+    if (["first","actuation","press","release"].includes(field))
+      mapControl.value = field === "first" ? "actuation" : field;
+    drawKeyMap();
+  }
   clearTimeout(saveTimer);
   saveError = "";
   if (commit) scheduleSave();
@@ -899,7 +967,7 @@ function profilesPanel() {
     navigate(async () => {
       const file = upload.files[0];
       if (!file) return;
-      if (file.size > 500000) throw Error("Choose a Switchboard profile smaller than 500 KB.");
+      if (file.size > 500000) throw Error("Choose a native profile smaller than 500 KB.");
       const backup = JSON.parse(await file.text());
       if (
         !window.confirm(
@@ -907,7 +975,7 @@ function profilesPanel() {
             file.name +
             " into " +
             profileLabel(board.profile) +
-            " and replace the included macro slots? Switchboard will download a backup first.",
+            " and replace the included macro slots? A backup will download first.",
         )
       ) {
         upload.value = "";
@@ -963,7 +1031,8 @@ async function tick() {
     const travel = Boolean(travelSettings?.max) && visible(document.querySelector(".meter"));
     const keysVisible = visible($("keyboard"));
     const tester = tab === "tester" && (keysVisible || travel || visible($("pressedKeys")));
-    const zone = visible($("hwStrip")) ? 1 : keysVisible && tab !== "tester" ? 0 : null;
+    const wantsRGB = !tuningViews.has(tab) || mapControl.value === "rgb";
+    const zone = visible($("hwStrip")) ? 1 : keysVisible && tab !== "tester" && wantsRGB ? 0 : null;
     const inputsVisible = travel || tester;
     if (!inputsVisible) interval = zone === null ? 100 : 1000 / 30;
     if (!inputsVisible && zone === null) {
@@ -1061,6 +1130,7 @@ document.querySelectorAll("nav [data-tab]").forEach(
       if (tab !== b.dataset.tab)
         navigate(async () => {
           tab = b.dataset.tab;
+          if (tuningViews.has(tab)) mapControl.value = tab === "rt" ? "press" : "actuation";
           resetGraph();
           await read();
         });
@@ -1071,6 +1141,7 @@ $("profile").onchange = () => {
   $("profile").value = board.profile;
   navigate(async () => {
     board.profile = await api("profile", { slot });
+    keyMapRecords = null;
     board.shortcutKeys = await api("shortcuts");
     showShortcuts();
     undoLog.length = 0;
@@ -1115,6 +1186,7 @@ async function replay(from, to, backward) {
       throw Error(result.error);
     }
     to.push(from.pop());
+    keyMapRecords = null;
     board = await api("connect");
     showShortcuts();
     for (const option of $("profile").options) option.textContent = profileLabel(+option.value);
@@ -1139,6 +1211,7 @@ $("selectWasd").onclick = () => selectSet(board.keys.filter((k) => [26, 4, 22, 7
 $("invertSelection").onclick = () => selectSet(board.keys.filter((k) => !selection.has(posId(k))));
 $("clearSelection").onclick = () => selectSet([]);
 $("reload").onclick = () => {
+  keyMapRecords = null;
   if (saveError && changed()) {
     if (window.confirm("Discard the failed edit and reload the keyboard settings?")) job(read);
   } else navigate(read);
@@ -1147,7 +1220,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   await connect();
   tick();
 });
-setInterval(() => fetch("/alive").catch(() => {}), 30000);
+if (!window.browserUSB) setInterval(() => fetch("/alive").catch(() => {}), 30000);
 window.addEventListener("beforeunload", (event) => {
   if (changed() || saving) {
     event.preventDefault();

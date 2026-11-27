@@ -1,6 +1,6 @@
 # SU66 Max feature coverage
 
-Switchboard configures the Everglide SU66 Max through its wired USB interface.
+SU66 Max Utility configures the Everglide SU66 Max through its wired USB interface.
 This comparison uses the connected keyboard, SparkLink's deployed November 27, 2026 web driver and Wootility v5.4.3.
 
 ## What the keyboard reports
@@ -28,12 +28,12 @@ This comparison uses the connected keyboard, SparkLink's deployed November 27, 2
 | Macros | Record or edit key-down and key-up events, delays, repetitions and playback behavior, then bind a slot to a key. |
 | RGB Settings | Set effects, brightness, speed, direction, palette, color correction and custom colors for the key backlight or underglow. The key backlight's upper/lower banks have separate power controls. |
 | Device Settings | Configure polling rate, Windows/Mac layout, shake optimization, lighting sleep, switch presets and calibration, or request a scoped factory reset. |
-| Profiles | Switch or rename onboard profiles, undo or redo supported edits, and export or import Switchboard and SparkLink profile files. |
+| Profiles | Switch or rename onboard profiles, undo or redo supported edits, and export or import SU66 Max Utility and SparkLink profile files. |
 
 The local switch catalogue includes 77 manufacturer entries from four groups for this board.
-Switchboard's native v2 backup includes the current Windows or macOS keymap's four layers, per-key tuning and switch presets, advanced bindings, RGB and macros.
+SU66 Max Utility's native v2 backup includes the current Windows or macOS keymap's four layers, per-key tuning and switch presets, advanced bindings, RGB and macros.
 SparkLink files include both OS keymaps.
-Existing v1 Switchboard files preserve the installed switch presets when restored.
+Existing v1 SU66 Max Utility files preserve the installed switch presets when restored.
 Calibration is specific to the physical keyboard.
 Restoring a different preset asks for confirmation and marks only the affected switches for recalibration.
 
@@ -48,7 +48,7 @@ Restoring a different preset asks for confirmation and marks only the affected s
 - The L1 effect returned the selected RGB value in the board's live frame; optical LED brightness was not measured.
 - Profile shortcuts come from the active onboard keymap.
 - Simulated-device tests switched OS layouts between remap reads and writes, restored changed presets from both file types, and checked that a v1 file preserved the installed presets.
-- Both native Switchboard and SparkLink profile files went through export/import tests against the connected device.
+- Both native SU66 Max Utility and SparkLink profile files went through export/import tests against the connected device.
 - The remaining editors have different levels of verification.
   Factory reset, a full manual calibration, firmware flashing and public cloud sharing were outside those tests.
 
@@ -59,7 +59,7 @@ The deployed advanced-key editor offers seven modes and has no Turbo editor. [Sp
 In a fresh Chrome session on this PC, SparkLink Hub's **Add Device** action timed out after five seconds while requesting its online device catalogue.
 The browser had yet to offer a keyboard chooser.
 In a separate diagnostic session with a longer request limit, the catalogue loaded and the official driver supplied the matching SU66 Max USB filter.
-Switchboard obtained the same keyboard's identity and settings directly over USB.
+SU66 Max Utility obtained the same keyboard's identity and settings directly over USB.
 
 ## Vendor services and hardware differences
 

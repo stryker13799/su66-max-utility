@@ -8,6 +8,7 @@ import struct
 import urllib.error
 import urllib.parse
 import urllib.request
+import sys
 import profiles
 from advanced import integer, single_binding, words
 from hardware import rgb_bytes
@@ -418,8 +419,14 @@ def cloud_request(path, body=None):
         headers={"Content-Type": "application/json", "Accept": "application/json"},
     )
     try:
-        with urllib.request.build_opener(NoRedirect).open(req, timeout=12) as response:
-            raw = response.read(2_000_001)
+        if sys.platform == "emscripten":
+            from browser_usb import read_cloud
+            from hid import wait
+
+            raw = wait(read_cloud(req.full_url, "" if payload is None else payload.decode()))
+        else:
+            with urllib.request.build_opener(NoRedirect).open(req, timeout=12) as response:
+                raw = response.read(2_000_001)
         if len(raw) > 2_000_000:
             raise ValueError("The shared profile is too large.")
         result = json.loads(raw)

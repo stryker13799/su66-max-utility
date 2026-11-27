@@ -52,7 +52,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local():
             return self.reply(403, "text/plain", b"Local access only")
         if self.path == "/identity":
-            return self.reply(200, "text/plain", b"Switchboard SU66 Max")
+            return self.reply(200, "text/plain", b"SU66 Max Utility")
         if self.path == "/alive":
             self.server.last_seen = time.monotonic()
             return self.reply(200, "text/plain", b"ok")
@@ -73,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(
                 403,
                 "application/json",
-                b'{"error":"Open the local Switchboard web app."}',
+                b'{"error":"Open the local SU66 Max Utility."}',
             )
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -105,7 +105,7 @@ def main():
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
             with opener.open(url + "identity", timeout=1) as response:
-                if response.read(100) == b"Switchboard SU66 Max":
+                if response.read(100) == b"SU66 Max Utility":
                     if not options.no_browser:
                         webbrowser.open(url)
                     return

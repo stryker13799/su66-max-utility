@@ -1,8 +1,8 @@
-# Switchboard product audit
+# SU66 Max Utility product audit
 
 November 27, 2026 · Everglide SU66 Max · Windows · firmware 0.1.3.0
 
-Switchboard can serve as the daily editor for this keyboard's onboard profiles, Hall-effect settings, mappings, macros and lighting.
+SU66 Max Utility can serve as the daily editor for this keyboard's onboard profiles, Hall-effect settings, mappings, macros and lighting.
 The largest issues found in this review affected what gets saved and how the user can recover an edit.
 Firmware installation, account sync and EchoRGB still open the vendor tools.
 
@@ -39,7 +39,7 @@ Firmware installation, account sync and EchoRGB still open the vendor tools.
 - A shorter switch preset is refused if the configured actuation, trigger points or dead zones would exceed its travel.
   A simulated switch from 3.945 mm to 3.130 mm with an existing 3.600 mm actuation reproduced the original issue and confirmed the corrected code issued zero writes.
 - A simulated OS switch after the alternate-bank mapping read stopped the import before it wrote an assignment.
-  When the simulated keyboard changed OS at the instant of the HID write, Switchboard supplied both original keymaps and both were successfully restored.
+  When the simulated keyboard changed OS at the instant of the HID write, SU66 Max Utility supplied both original keymaps and both were successfully restored.
 
 ## Remaining work
 

@@ -1,6 +1,35 @@
-# Switchboard for the Everglide SU66 Max
+# SU66 Max Utility
 
-Open **Switchboard.exe** on Windows with the keyboard connected over USB.
+Configure an Everglide SU66 Max over USB with the Windows launcher or the browser edition.
+In Quick Settings, Actuation Point or Rapid Trigger, choose **Actuation**, **Re-press** or **Release** above the keyboard to see each key's distance in millimeters.
+**Off** means that key uses fixed actuation.
+The fill along a key's lower edge shows the distance as a fraction of its switch travel.
+On small screens, select a key to read its exact values beneath the layout.
+
+## Browser edition
+
+Use a current desktop Chrome or Edge browser with WebHID and JavaScript Promise Integration.
+Open the HTTPS site, click **Choose keyboard**, select **SU66 Max**, and click **Connect**.
+The browser talks directly to the keyboard attached to that computer.
+The configuration code runs locally in a worker shared with the Windows edition through the same Python protocol modules.
+The first connection downloads the Python WebAssembly runtime.
+Publishing or importing a share code contacts SparkLink.
+
+```sh
+npm ci
+npm run build
+python -m http.server 8080 --bind 127.0.0.1 --directory dist/web
+```
+
+Open `http://127.0.0.1:8080` for local testing.
+To host the repository on Vercel, import it with the **Other** framework preset.
+The included configuration builds and serves `dist/web`.
+Keep one editor tab open for each keyboard.
+Native backups created under the former Switchboard name remain compatible.
+
+## Windows launcher
+
+Open **SU66 Max Utility.exe** on Windows with the keyboard connected over USB.
 The launcher opens a browser tab and serves the interface on the loopback address, normally `http://127.0.0.1:37666/`.
 Windows HID handles keyboard access, so the browser does not need pairing permission.
 Reopening the launcher brings up the app again.

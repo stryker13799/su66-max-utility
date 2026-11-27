@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#191a1b">
-  <title>Switchboard | SU66 Max</title>
+  <title>SU66 Max Utility</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23191a1b'/%3E%3Crect x='4' y='9' width='32' height='22' rx='3' fill='none' stroke='%23f1f2f4' stroke-width='2.5'/%3E%3Ctext x='20' y='26' text-anchor='middle' font-family='Arial' font-size='18' font-weight='bold' font-style='italic' fill='%23ffd457'%3ES%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="studio.css">
   <link rel="stylesheet" href="motion.css">
@@ -89,15 +89,8 @@ SOFTWARE.
   <path d="M6 6l12 12" /></symbol></svg>
   <a class="skip" href="#workspace">Skip to keyboard settings</a>
   <div class="app">
-    <aside class="rail" aria-label="Application tools">
-      <div class="brand" title="Switchboard" aria-label="Switchboard"><span class="brand-mark">S</span><span class="brand-name" aria-hidden="true">Switchboard</span></div>
-      <button type="button" id="railKeyboard" class="rail-button current" title="Keyboard configuration"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-keyboard"></use></svg><span>Keyboard</span></button>
-      <button type="button" id="railDevice" class="rail-button" title="Device settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"></use></svg><span>Device</span></button>
-      <button type="button" id="railHelp" class="rail-button" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"></use></svg><span>Help</span></button>
-    </aside>
-
     <aside class="sidebar" id="sidebar" aria-label="Configuration menu">
-      <div class="sidehead"><strong>Switchboard</strong>
+      <div class="sidehead"><strong>SU66 Max Utility</strong>
         <button type="button" class="icon-button" id="collapseNav" aria-label="Collapse navigation" title="Collapse navigation"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-sidebar"></use></svg></button>
       </div>
       <div class="device-card">
@@ -106,7 +99,7 @@ SOFTWARE.
       </div>
       <nav aria-label="Keyboard configuration">
         <div class="nav-group">
-          <h2>Profiles</h2>
+          <h2>Overview</h2>
           <button type="button" data-tab="quick" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-adjustments"></use></svg><span>Quick Settings</span></button>
           <button type="button" data-tab="profiles" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-grid-add"></use></svg><span>My Profiles</span></button>
         </div>
@@ -126,6 +119,7 @@ SOFTWARE.
           <button type="button" data-tab="tester" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-keyboard"></use></svg><span>Input Tester</span></button>
         </div>
       </nav>
+      <button type="button" id="railHelp" class="rail-button" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"></use></svg><span>Help</span></button>
       <div class="connection">
         <span id="status" class="status" role="status">Looking for keyboard</span>
         <small id="firmware"></small>
@@ -154,14 +148,9 @@ SOFTWARE.
         <span class="offline-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="#i-keyboard"></use></svg></span>
         <h1 id="offlineTitle">Connect your SU66 Max</h1>
         <p id="offlineReason"></p>
-        <p>Plug the keyboard in with a USB data cable and close any other keyboard editors. Switchboard will reconnect automatically.</p>
+        <p>Plug the keyboard in with a USB data cable and close any other keyboard editors. The utility will reconnect automatically.</p>
         <button id="retryConnection" type="button">Check connection</button>
       </section>
-      <section id="stage" aria-label="Physical keyboard layout">
-        <div class="board-scroll"><div id="keyboard" aria-label="Choose keys"><div class="waiting">Reading keyboard layout…</div></div></div>
-        <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
-      </section>
-
       <div class="section-top">
         <h1 id="panelTitle">Quick Settings</h1>
         <div class="selection" aria-label="Key selection tools">
@@ -172,6 +161,20 @@ SOFTWARE.
           <button type="button" id="clearSelection">Clear</button>
         </div>
       </div>
+      <section id="stage" aria-label="Physical keyboard layout">
+        <form id="mapTools" class="map-tools" hidden>
+          <fieldset><legend>Key map</legend>
+            <label><input name="mapMetric" type="radio" value="actuation" checked>Actuation</label>
+            <label><input name="mapMetric" type="radio" value="press">Re-press</label>
+            <label><input name="mapMetric" type="radio" value="release">Release</label>
+            <label><input name="mapMetric" type="radio" value="rgb">Live RGB</label>
+          </fieldset>
+          <span id="mapScale">Distances in mm</span>
+        </form>
+        <div class="board-scroll"><div id="keyboard" aria-label="Choose keys"><div class="waiting">Reading keyboard layout…</div></div></div>
+        <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><span id="mapDetail" hidden></span><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
+      </section>
+
       <div id="profileSlots" class="profile-slots" role="group" aria-label="Onboard profile slots" hidden></div>
       <div class="panels">
         <section class="panel editor" aria-labelledby="panelTitle">
@@ -194,14 +197,14 @@ SOFTWARE.
   </div>
 
   <dialog id="helpDialog" aria-labelledby="helpTitle">
-    <div class="panelhead"><h2 id="helpTitle">Using Switchboard</h2><button type="button" id="closeHelp" class="icon-button" aria-label="Close help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg></button></div>
+    <div class="panelhead"><h2 id="helpTitle">Using SU66 Max Utility</h2><button type="button" id="closeHelp" class="icon-button" aria-label="Close help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg></button></div>
     <h3>Select and edit keys</h3>
     <p>Click a key on the map. Hold Ctrl or Shift while clicking to select more keys. With a keyboard, Tab to the map, move with the arrow keys and press Enter to select.</p>
     <h3>Onboard profiles</h3>
     <p>The profile picker switches the active slot on the keyboard. Its number also appears in the toolbar.</p>
     <dl id="profileShortcuts" hidden></dl>
     <h3>USB connection</h3>
-    <p>Connect the SU66 Max with a USB data cable and keep the local Switchboard launcher running. If the keyboard stops responding, close other keyboard configuration tools and reconnect the cable.</p>
+    <p>Connect the SU66 Max with a USB data cable and keep the local utility launcher running. If the keyboard stops responding, close other keyboard configuration tools and reconnect the cable.</p>
   </dialog>
   <script src="motion.js"></script>
   <script src="studio.js"></script>
