@@ -13,7 +13,7 @@ function renderUpdates(container) {
   const app = hwCard(container, "SU66 Max Utility");
   const build = document.querySelector('meta[name="su66-build"]')?.content;
   hwNode("p", app, (web ? "Web" : "Windows") + " edition" + (build ? " · Build " + build : ""));
-  if (!web) hwNode("p", app, "To update, finish saving and close all utility tabs. The launcher exits after about five minutes. Replace SU66 Max Utility.exe and open the new copy.");
+  if (!web) hwNode("p", app, "Finish saving and close every utility tab. Once SU66 Max Utility disappears from Task Manager (usually five minutes), replace its .exe and open the new version.");
   const result = hwNode("p", app);
   result.setAttribute("role", "status");
   const check = hwButton(app, web ? "Check for app updates" : "Check installed copy", async () => {
