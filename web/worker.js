@@ -52,6 +52,8 @@ const usb = {
   },
   async close_device() {
     const d = active;
+    const unlock = releaseLock;
+    releaseLock = null;
     active = null;
     receiver?.("");
     queue.length = 0;
@@ -59,8 +61,7 @@ const usb = {
       d.removeEventListener("inputreport",onReport);
       if (d.opened) await d.close().catch(() => {});
     }
-    releaseLock?.();
-    releaseLock = null;
+    unlock?.();
   },
   async send(id,hex) {
     if (!active?.opened) throw Error("Keyboard disconnected.");
@@ -76,6 +77,9 @@ const usb = {
     });
   },
 };
+navigator.hid.addEventListener("disconnect", event => {
+  if (event.device === active) void usb.close_device();
+});
 let runtime;
 async function initialize() {
   const py = await loadPyodide({indexURL:new URL("./runtime/",self.location).href});

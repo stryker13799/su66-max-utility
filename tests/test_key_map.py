@@ -49,15 +49,50 @@ class KeyMapTests(unittest.TestCase):
             w, e = page.locator('[data-pos="2-2"]'), page.locator('[data-pos="2-3"]')
             expect(w).to_have_attribute("data-value","0.275")
             expect(e).to_have_attribute("data-value","2")
+            tab = page.locator('nav [data-tab="rt"]')
+            tab.focus()
+            tab.press("Enter")
+            expect(page.locator("#profile")).to_be_enabled()
+            expect(tab).to_be_focused()
             page.get_by_role("radio",name="Re-press").check()
             expect(w).to_have_attribute("data-value","0.325")
             expect(e).to_have_attribute("data-value","Off")
             page.get_by_role("radio",name="Release",exact=True).check()
             expect(w).to_have_attribute("data-value","0.425")
-            self.assertEqual(len(batches),1)
+            self.assertEqual(sum(len(batch) == 2 for batch in batches),1)
+            page.locator("#clearSelection").click()
+            page.locator("#reload").click()
+            expect(w).to_have_attribute("data-value","0.425")
+            w.click()
             page.locator("#release").fill("0.731")
             expect(w).to_have_attribute("data-value","0.731")
             expect(page.locator("#mapScale")).to_contain_text("Preview")
             page.locator("#release").fill("0.7319")
             expect(w).to_have_attribute("data-value","0.425")
             browser.close()
+
+    def test_first_browser_connection_disables_chooser_until_worker_is_ready(self):
+        server = ThreadingHTTPServer(("127.0.0.1",0), Handler)
+        server.host = f"127.0.0.1:{server.server_port}"
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with sync_playwright() as pw:
+            page = pw.chromium.launch(channel="chrome").new_page()
+            page.add_init_script("""window.pairs = 0; window.browserUSB = {
+              pair: async () => { window.pairs++; },
+              request: async () => {
+                if (window.pairs) await new Promise(resolve => {window.ready = resolve});
+                return {offline:true,error:'Keyboard unavailable'};
+              }
+            };""")
+            page.goto("http://" + server.host)
+            button = page.locator("#retryConnection")
+            button.click()
+            expect(button).to_be_disabled()
+            expect(page.locator("#offlineReason")).to_contain_text("Opening the keyboard")
+            button.evaluate("b => b.click()")
+            self.assertEqual(page.evaluate("window.pairs"),1)
+            page.evaluate("window.ready()")
+            expect(button).to_be_enabled()
+            expect(page.locator("#offlineReason")).to_have_text("Keyboard unavailable")

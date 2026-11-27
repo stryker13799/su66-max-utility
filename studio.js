@@ -347,6 +347,7 @@ async function job(task) {
   const focused = document.activeElement;
   const focusTab = tab;
   const refocus = focused?.closest("#keyboard, #fields");
+  const navTarget = focused?.closest("nav [data-tab]");
   busy = true;
   editDeltas = [];
   let finish;
@@ -375,7 +376,7 @@ async function job(task) {
     editDeltas = [];
     busy = false;
     syncControls();
-    if (refocus && tab === focusTab && document.activeElement === document.body) {
+    if (((refocus && tab === focusTab) || navTarget?.dataset.tab === tab) && document.activeElement === document.body) {
       const control = focused.isConnected ? focused : focused.id ? $(focused.id) : null;
       control?.focus({ preventScroll: true });
     }
@@ -471,11 +472,12 @@ function highlight() {
     b.setAttribute("aria-pressed", active);
     b.tabIndex = b.dataset.pos === posId(key) ? 0 : -1;
     b.classList.remove("pressed");
-    const physicalKey = board.keys.find((k) => posId(k) === b.dataset.pos),
-      mapped = layerMap[b.dataset.pos];
+    const mapped = layerMap[b.dataset.pos];
     if (tab === "remap" && mapped) {
       b.textContent = mapped[0] === 1 ? "·" : label(mapped[0]);
-      b.title = label(physicalKey[2]) + " → " + label(mapped[0]);
+      const assignment = mapped[0] === 1 ? "transparent" : label(mapped[0]);
+      b.title = b.dataset.legend + " mapped to " + assignment;
+      b.setAttribute("aria-label", b.title);
     } else {
       b.textContent = b.dataset.legend;
       b.title = b.dataset.legend;
@@ -500,11 +502,11 @@ function drawKeyMap() {
   const visible = tuning && metric !== "rgb";
   $("keyboard").classList.toggle("value-map", visible);
   $("mapScale").hidden = !visible;
-  $("mapScale").textContent = changed() ? "Preview in mm" : "Distances in mm";
   $("mapDetail").hidden = !visible;
   if (!visible || !board) return;
   const mm = (n) => String(n / 1000);
   let selectedDetail = "";
+  let preview = false;
   for (const cap of $("keyboard").querySelectorAll(".key")) {
     const pos = cap.dataset.pos;
     const raw = keyMapRecords?.[pos];
@@ -521,6 +523,9 @@ function drawKeyMap() {
     const press = value("press",11), release = value("release",13);
     const depth = {actuation, press, release}[metric];
     const active = metric === "actuation" || rt;
+    const savedActive = metric === "actuation" || p[4] !== 0;
+    const savedOffset = metric === "actuation" ? (p[4] ? 9 : 5) : metric === "press" ? 11 : 13;
+    if (active !== savedActive || (active && depth !== u16(p,savedOffset))) preview = true;
     cap.dataset.value = active ? mm(depth) : "Off";
     cap.style.setProperty("--depth-fill", (active ? Math.min(100, 100 * depth / Math.max(1,u16(p,23))) : 0) + "%");
     const detail = "Actuation " + mm(actuation) + " mm" + (rt ? " · Re-press " + mm(press) + " mm · Release " + mm(release) + " mm" : " · Rapid Trigger off");
@@ -529,6 +534,7 @@ function drawKeyMap() {
     if (pos === posId(key) && selection.has(pos)) selectedDetail = detail;
   }
   $("mapDetail").textContent = selection.size > 1 && selectedDetail ? physical() + " · " + selectedDetail : selectedDetail;
+  $("mapScale").textContent = preview ? "Preview in mm" : "Distances in mm";
 }
 $("mapTools").onchange = () => {
   highlight();
@@ -616,20 +622,21 @@ async function read() {
         " reports no onboard gamepad. Xbox controller output and Wooting analog curves are unavailable on this SU66 Max.";
     return;
   }
-  if (!selection.size) {
-    $("fields").textContent = "Select one or more keys on the keyboard to edit their settings.";
-    return;
-  }
   const firstMap = tuningViews.has(tab) && !keyMapRecords;
   const positions = selectedKeys().map((k) => k.slice(0, 2));
-  const records = await api("snapshot", {
+  const targets = firstMap ? board.keys.map((k) => k.slice(0, 2)) : positions;
+  const records = targets.length ? await api("snapshot", {
     system: remapSystem,
     target: tab === "remap" ? "remap" : "tuning",
-    positions: firstMap ? board.keys.map((k) => k.slice(0, 2)) : positions,
-  });
+    positions: targets,
+  }) : {};
   if (tuningViews.has(tab)) {
     keyMapRecords = Object.assign(keyMapRecords || {}, records);
     drawKeyMap();
+  }
+  if (!selection.size) {
+    $("fields").textContent = "Select one or more keys on the keyboard to edit their settings.";
+    return;
   }
   snapshots = Object.fromEntries(positions.map(p => [posId(p), records[posId(p)]]));
   original = snapshots[posId(key)];
@@ -742,7 +749,11 @@ function render() {
       if (initial === null) modes.unshift([-1, "Mixed modes"]);
       selectField("Trigger mode", "mode", modes, mode ?? -1, (value) => {
         const restoreFocus = document.activeElement === $("mode");
-        if (value === -1) delete draft.mode;
+        if (value === -1) {
+          delete draft.mode;
+          drawKeyMap();
+          syncControls();
+        }
         else update("mode", value, initial);
         render();
         if (restoreFocus) $("mode").focus({ preventScroll: true });
@@ -1017,7 +1028,7 @@ async function tick() {
     }
     if (!board) {
       interval = 150;
-      if (!busy && Date.now() - lastConnect > 2200) await connect();
+      if (!busy && !$("retryConnection").disabled && Date.now() - lastConnect > 2200) await connect();
       return;
     }
     if (busy) return;
@@ -1068,7 +1079,11 @@ async function tick() {
     interval = 150;
   } finally {
     // One request in flight. Deduct USB/HTTP time from the sample period.
-    setTimeout(tick, Math.max(4, interval - (performance.now() - start)));
+    if (window.browserUSB && interval <= 1000 / 60 && !document.hidden) {
+      const due = start + interval - 1;
+      const nextFrame = time => time >= due ? tick() : requestAnimationFrame(nextFrame);
+      requestAnimationFrame(nextFrame);
+    } else setTimeout(tick, Math.max(4, interval - (performance.now() - start)));
   }
 }
 async function saveEdits() {

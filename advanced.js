@@ -124,10 +124,14 @@ function editorNumber(title, value, lo, hi, scale, change, parent) {
   commitNumber(input, (v) => change(Number.isFinite(v) ? Math.round(v * scale) : null));
   return editorInput(title, input, parent);
 }
-function editorButton(text, action, parent) {
+function editorButton(text, action, parent, accessibleName) {
   const b = document.createElement("button");
   b.type = "button";
   b.textContent = text;
+  if (accessibleName) {
+    b.title = accessibleName;
+    b.setAttribute("aria-label", accessibleName);
+  }
   b.onclick = action;
   parent.append(b);
   return b;
@@ -665,8 +669,8 @@ function showMacro() {
           macroDirty();
           showMacro();
         },
-        row,
-      ).title = "Move up";
+        row, "Move step " + (i + 1) + " up",
+      );
     editorButton(
       "×",
       () => {
@@ -678,8 +682,8 @@ function showMacro() {
         macroDirty();
         showMacro();
       },
-      row,
-    ).title = "Remove step";
+      row, "Remove step " + (i + 1),
+    );
     list.append(row);
   });
   const hint = document.createElement("p");

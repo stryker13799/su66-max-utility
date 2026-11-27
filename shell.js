@@ -99,10 +99,26 @@
     updateNavigation();
   };
   node("retryConnection").onclick = async () => {
+    const button = node("retryConnection");
+    if (button.disabled) return;
+    const label = button.textContent;
+    button.disabled = true;
     try {
-      if (window.browserUSB) await window.browserUSB.pair();
-      await connect();
-    } catch (error) { offline(error.message); }
+      if (window.browserUSB) {
+        button.textContent = "Choosing keyboard…";
+        node("offlineReason").textContent = "Select the SU66 Max in your browser's USB dialog.";
+        await window.browserUSB.pair();
+        button.textContent = "Connecting…";
+        node("offlineReason").textContent = "Opening the keyboard. The first connection downloads USB support.";
+      }
+      if (busy) await activeJob;
+      if (!board) await connect();
+    } catch (error) {
+      offline(error.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = label;
+    }
   };
   new MutationObserver(window.refreshShell).observe(node("status"), { childList: true, attributes: true });
   new MutationObserver(updateNavigation).observe(node("fields"), { childList: true });

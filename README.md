@@ -11,7 +11,7 @@ On small screens, select a key to read its exact values beneath the layout.
 Use a current desktop Chrome or Edge browser with WebHID and JavaScript Promise Integration.
 Open the HTTPS site, click **Choose keyboard**, select **SU66 Max**, and click **Connect**.
 The browser talks directly to the keyboard attached to that computer.
-The configuration code runs locally in a worker shared with the Windows edition through the same Python protocol modules.
+The browser runs the same Python device protocol as the Windows launcher in a local Web Worker.
 The first connection downloads the Python WebAssembly runtime.
 Publishing or importing a share code contacts SparkLink.
 
@@ -73,4 +73,5 @@ The code selects USB VID `1CA6`, PID `3009`, vendor usage `FFB0:0001` and confir
 ## Tests
 
 Run `python -m unittest discover -v` from this directory for the device protocol tests.
-To exercise hex-color autosave in desktop Chrome using a simulated keyboard, install the Python `playwright` package and run `python tests/test_rgb_autosave.py`.
+For the Chrome regressions, install the Python `playwright` package and desktop Chrome, then run `python -m unittest discover -s tests -v`.
+These tests cover per-key values, cleared selections, first-time pairing, live travel and RGB Undo.
