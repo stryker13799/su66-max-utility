@@ -30,7 +30,7 @@ This comparison uses the connected keyboard, SparkLink's deployed November 27, 2
 | Macros | Record or edit key-down and key-up events, delays, repetitions and playback behavior, then bind a slot to a key. |
 | RGB Settings | Set effects, brightness, speed, direction, palette, color correction and custom colors for the key backlight or underglow. The key backlight's upper/lower banks have separate power controls. |
 | General settings and Switch selector | Configure polling rate, Windows/Mac layout, stabilization and lighting sleep. Change switch presets, calibrate switches or request a scoped factory reset. |
-| Polling rate test | Read the firmware setting and active Windows USB keyboard endpoint descriptors. Import raw USB 2.0 analyzer captures to measure host IN-token frequency. |
+| Polling rate diagnostics | Read the firmware setting and active Windows USB keyboard endpoint descriptors. Import raw USB 2.0 analyzer captures to measure host IN-token frequency. |
 | Updates and Interface | Check the hosted deployment or installed launcher, open the manufacturer’s firmware updater, and choose the startup page and default Quick Settings map for this browser. |
 | Profiles | Switch or rename onboard profiles, edit a profile hotkey from the top bar, undo or redo supported edits, and export or import SU66 Max Utility and SparkLink profile files. |
 

@@ -153,6 +153,17 @@ class KeyMapTests(unittest.TestCase):
             profile = page.locator("#profile")
             for width in (320,390):
                 page.set_viewport_size({"width":width,"height":800})
+                keyboard = page.locator("#keyboard")
+                expect(keyboard).to_have_attribute("inert", "")
+                touch_controls = page.locator(".toolbar :is(button,select):visible, #pauseRgb, #mobileMapMetric, #chooseKey, #quickBoardSize, #quickHardware :is(button,select,input):visible")
+                small_targets = touch_controls.evaluate_all("""elements => elements.filter(el => {
+                    const box = el.getBoundingClientRect();
+                    return box.width < 44 || box.height < 44;
+                }).map(el => el.id || el.textContent)""")
+                self.assertFalse(small_targets, small_targets)
+                page.get_by_role("button",name="Enlarge keys").click()
+                self.assertFalse(keyboard.evaluate("board => board.inert"))
+                page.get_by_role("button",name="Fit keyboard").click()
                 for retry in (False,True):
                     page.locator("#apply").evaluate("(button, retry) => { button.hidden = !retry; button.disabled = !retry; }", retry)
                     profile.evaluate("select => select.selectedOptions[0].textContent = 'Competitive Rapid Trigger'")

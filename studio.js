@@ -122,7 +122,7 @@ const titles = {
   macros: "Macros",
   device: "General settings",
   switches: "Switch selector",
-  polling: "Polling rate test",
+  polling: "Polling rate diagnostics",
   updates: "Updates",
   interface: "Interface",
   profiles: "My Profiles",
@@ -133,6 +133,7 @@ let board = null,
   key = [2, 2, 26],
   tab = readPreference("startup", ["quick", "profiles", "lighting", "tuning", "rt"]),
   area = 0,
+  lightingPaint = false,
   original = "",
   draft = {},
   busy = false;
@@ -144,7 +145,7 @@ let layer = 0,
   lastFrame = 0;
 const keyTabs = new Set(["quick", "tuning", "rt", "remap", "advanced"]);
 const bulkTab = () =>
-  ["quick", "tuning", "rt", "remap", "switches"].includes(tab) || (tab === "lighting" && area === 0);
+  ["quick", "tuning", "rt", "remap", "switches"].includes(tab) || (tab === "lighting" && area === 0 && lightingPaint);
 const posId = (k) => k[0] + "-" + k[1];
 const selectedKeys = () => board?.keys.filter((k) => selection.has(posId(k))) || [];
 const profileLabel = (i) => {
@@ -155,8 +156,12 @@ let context = 0,
   travelSettings = null,
   lastConnect = 0,
   autoReason = "";
-const undoLog = [],
-  redoLog = [];
+const profileHistories = new Map();
+let undoLog = [], redoLog = [];
+function useProfileHistory(slot) {
+  if (!profileHistories.has(slot)) profileHistories.set(slot, {undo:[], redo:[]});
+  ({undo:undoLog, redo:redoLog} = profileHistories.get(slot));
+}
 let pendingHistory = null,
   recordingHistory = true;
 let externalProfile = null;
@@ -167,6 +172,7 @@ function recordDelta(path, before, after, system = null) {
   }
 }
 function pushHistory(entry) {
+  if (entry.slot !== board?.profile) return;
   undoLog.push(entry);
   if (undoLog.length > 8) undoLog.shift();
   redoLog.length = 0;
@@ -191,6 +197,7 @@ function notice(text) {
 let saveTimer,
   saving = false,
   saveError = "",
+  interruptedEdit = null,
   activeJob = null;
 const advancedModes = [
   "No binding",
@@ -235,7 +242,7 @@ function syncControls() {
         ? "error"
         : changed()
           ? "pending"
-          : "saved";
+          : interruptedEdit ? "recovery" : "saved";
   const status = $("saveStatus");
   if (status) {
     status.dataset.state = state;
@@ -244,19 +251,21 @@ function syncControls() {
       saving: "Saving…",
       error: "Couldn’t save",
       pending: "Editing",
+      recovery: "Check last edit",
       saved: savedFeedbackTimer ? "Saved to keyboard" : "Connected",
     }[state];
     if (status.textContent !== text) status.textContent = text;
-    status.title = saveError || text;
+    status.title = saveError || (state === "recovery" ? interruptedEdit.text : text);
   }
   $("apply").disabled = busy || !board || !changed() || !editorValid();
+  $("reviewRecovery").disabled = busy || !board || changed();
   $("profile").disabled = busy || !board;
   $("profileShortcut").disabled = busy || !board;
   for (const slot of $("profileSlots").querySelectorAll("button")) slot.setAttribute("aria-disabled", String(busy || !board));
   $("chooseKey").disabled = busy || !board;
   $("fields").inert = busy || !board;
   $("quickHardware").inert = busy || !board;
-  $("keyboard").inert = busy || !board;
+  syncBoardSize();
   $("remapLayers").inert = busy || !board;
   $("mapTools").inert = busy || !board;
   $("matchKeys").disabled = busy || !board || !selection.size || !keyMapRecords;
@@ -297,23 +306,86 @@ function reportTravel(depth, pressed) {
   const preview = threshold !== travelSettings[field] || (draft.mode ?? mode) !== mode;
   window.travelMotion?.sample({ time: performance.now(), depth, pressed, label, max, threshold, preview });
 }
+function recoveryField(input) {
+  if (!input?.labels?.length) return "";
+  const value = input.type === "checkbox" ? (input.checked ? "On" : "Off") : input.selectedOptions?.[0]?.text ?? input.value;
+  const unit = input.closest(".field")?.querySelector(".unit")?.textContent;
+  return value ? input.labels[0].textContent.trim() + " " + value + (unit ? " " + unit : input.type === "range" ? "%" : "") : "";
+}
+function changedQuickLights() {
+  return ["quickPower","quickEffect","quickBrightness","quickSpeed"].filter((_,i) => draft.quickLight[i] !== quickState.base[i]);
+}
+function recoveryScope(shortcut) {
+  const profile = profileLabel(board.profile);
+  if (clearingOverrideZone) return "All profiles · " + clearingOverrideZone + " · Clear all individual color overrides";
+  if (shortcut) return [profile, "Profile shortcuts", $("shortcutDialog").dataset.os, $("shortcutLayer").selectedOptions[0].text,
+    $("shortcutKey").selectedOptions[0].text + " → " + $("shortcutSlot").selectedOptions[0].text].join(" · ");
+  if (!recordingHistory) return profile + " · Undo or redo";
+  if (draft.hardware && hardwareEdits.size) return Array.from(hardwareEdits.values(), edit => edit.describe()).join("\n");
+  const lines = [];
+  if (draft.quickLight && quickState) {
+    const fields = changedQuickLights();
+    lines.push([profile,"Key backlight",...fields.map(id => recoveryField($(id)))].join(" · "));
+  }
+  if ("quickRate" in draft) lines.push("Keyboard-wide · " + recoveryField($("quickRate")));
+  const fields = Object.keys(draft).filter(id => id !== "quickLight" && id !== "quickRate");
+  if (fields.length || !lines.length) {
+    const scope = [tab === "device" ? "Keyboard-wide" : profile, titles[tab]];
+    if (tab === "remap") scope.push(remapSystem === 1 ? "macOS" : "Windows", ["Base","Fn 1","Fn 2","Fn 3"][layer]);
+    if (keyTabs.has(tab) && selection.size && (tab !== "quick" || fields.length))
+      scope.push(selection.size === 1 ? physical() : selection.size + " selected keys");
+    const profileInputs = {name:"profileName", color:"profileColor", incompleteColor:"profileColorHex"};
+    for (const id of fields) {
+      const detail = recoveryField($(tab === "profiles" ? profileInputs[id] || id : id));
+      if (detail) scope.push(detail);
+    }
+    lines.push(scope.join(" · "));
+  }
+  return lines.join("\n");
+}
 function offline(message) {
+  const shortcut = $("shortcutDialog").open &&
+    (!$("shortcutSave").disabled || $("shortcutDialog").querySelector('form[method="dialog"] button').disabled);
+  if (board && (changed() || saving || saveError || pendingHistory || !recordingHistory || shortcut || clearingOverrideZone)) {
+    const draftFields = Object.keys(draft);
+    const selectedKey = shortcut ? $("shortcutKey").value : posId(key);
+    const shared = tab === "device" || (tab === "lighting" && lightingPaint) ||
+      (tab === "quick" && draftFields.length === 1 && draftFields[0] === "quickRate");
+    let control = draftFields.find(id => $(id));
+    if (shortcut) control = "code";
+    else if (draft.quickLight && quickState) control = changedQuickLights()[0];
+    else if (tab === "device" && hardwareEdits.size) control = "hw-" + hardwareEdits.keys().next().value;
+    else if (tab === "lighting") control = clearingOverrideZone ? "individualLighting" : lightingPaint ? "hwOverride" : "effect";
+    if (tab === "profiles") control = "color" in draft ? "profileColor" : "profileName";
+    interruptedEdit = {
+      text:"Check the original keyboard and reapply any missing changes.\n" + recoveryScope(shortcut),
+      tab:shortcut ? "remap" : tab, slot:board.profile, profile:profileLabel(board.profile), shared:shared && !shortcut,
+      os:shortcut ? $("shortcutDialog").dataset.os : remapSystem === 1 ? "macOS" : "Windows",
+      layer:shortcut ? Number($("shortcutLayer").value) : layer, area, lightingPaint, led:hardwareStripLed,
+      positions:shortcut ? [selectedKey] : [...selection], selectedKey, control,
+    };
+  }
+  $("saveRecovery").hidden = true;
   externalProfile = null;
   if ($("shortcutDialog").open) $("shortcutDialog").close();
   keyMapRecords = null;
   quickState = null;
   brightnessPreview = null;
   rgbPaused = false;
-  rgbFrameTime = null;
+  clearRgbFrames();
   $("quickHardware").hidden = true;
   clearTimeout(saveTimer);
+  clearTimeout(savedFeedbackTimer);
+  savedFeedbackTimer = 0;
   saveError = "";
   board = null;
   original = "";
   draft = {};
   context++;
-  undoLog.length = 0;
-  redoLog.length = 0;
+  profileHistories.clear();
+  undoLog = [];
+  redoLog = [];
+  editDeltas = [];
   pendingHistory = null;
   $("status").textContent = "Keyboard offline";
   $("status").className = "status";
@@ -390,6 +462,14 @@ async function api(action, more = {}) {
     }
     throw Error(reply.error);
   }
+  if (action === "connect") {
+    if (board?.session !== reply.value.session) {
+      profileHistories.clear();
+      rgbPaused = false;
+      clearRgbFrames();
+    } else if (board.profile !== reply.value.profile) clearRgbFrames();
+    useProfileHistory(reply.value.profile);
+  }
   return reply.value;
 }
 async function job(task) {
@@ -451,10 +531,15 @@ function layout() {
       button.className = "key" + (code < 30 || (code >= 30 && code <= 39) ? "" : " mod");
       button.style.setProperty("--units", units[code] || 1);
       const text = code === 44 ? { 4: "Space L", 6: "Space", 8: "Space R" }[col] || "Space" : label(code);
-      button.textContent = text;
+      const legend = document.createElement("span");
+      legend.className = "key-legend";
+      legend.textContent = text;
+      button.append(legend);
       button.title = text + " · row " + row + ", column " + col;
       button.dataset.legend = text;
       button.dataset.pos = row + "-" + col;
+      const rgb = rgbFrames[0]?.colors[button.dataset.pos];
+      if (rgb) button.style.setProperty("--key-rgb",rgb);
       picker.add(new Option(text, button.dataset.pos));
       button.onclick = (event) => {
         if (event.detail === 2 && tuningViews.has(tab) && mapControl.value !== "rgb") {
@@ -527,7 +612,7 @@ $("keyboard").addEventListener("keydown", (event) => {
 function highlight() {
   document.querySelectorAll(".key").forEach((b) => {
     b.removeAttribute("aria-label");
-    const active = selection.has(b.dataset.pos);
+    const active = selection.has(b.dataset.pos) && (tab !== "lighting" || lightingPaint);
     b.classList.toggle("selected", active);
     b.setAttribute("aria-pressed", active);
     b.tabIndex = b.dataset.pos === posId(key) ? 0 : -1;
@@ -538,11 +623,11 @@ function highlight() {
     if (tab === "remap" && mapped) {
       const assignment = mapped[0] === 1 ? "transparent" : label(mapped[0]);
       const space = mapped[0] === 44 && b.dataset.legend.startsWith("Space");
-      b.textContent = space ? b.dataset.legend : mapped[0] === 1 ? "·" : assignment;
+      b.firstElementChild.textContent = space ? b.dataset.legend : mapped[0] === 1 ? "·" : assignment;
       b.title = b.dataset.legend + " mapped to " + assignment + (remapped ? " (factory: " + label(mapped[1]) + ")" : "");
       b.setAttribute("aria-label", b.title);
     } else {
-      b.textContent = b.dataset.legend;
+      b.firstElementChild.textContent = b.dataset.legend;
       b.title = b.dataset.legend;
     }
   });
@@ -554,35 +639,60 @@ function highlight() {
 const tuningViews = new Set(["quick", "rt", "tuning"]);
 let keyMapRecords = null;
 let rgbPaused = false;
-let rgbFrameTime = null, rgbFreshnessTimer = 0;
+const rgbFrames = [null,null];
+let rgbFreshnessTimer = 0;
+function currentRgbFrame() {
+  return rgbFrames[tab === "lighting" && area === 1 ? 1 : 0];
+}
+function clearRgbFrames() {
+  rgbFrames.fill(null);
+  clearTimeout(rgbFreshnessTimer);
+  rgbFreshnessTimer = 0;
+  for (const cap of $("keyboard").querySelectorAll(".key")) cap.style.removeProperty("--key-rgb");
+  for (const pixel of document.querySelectorAll("#hwStrip i")) {
+    delete pixel.dataset.rgb;
+    pixel.style.removeProperty("background-color");
+  }
+  updateRgbCaption();
+}
 function updateRgbCaption() {
-  const caption = $("rgbCaption");
+  const caption = $("stripCaption") || $("rgbCaption");
+  const frame = currentRgbFrame();
+  const waiting = !frame || performance.now() - frame.time >= 750;
+  const pause = $("stripPause") || $("pauseRgb");
+  const action = rgbPaused ? "Resume preview" : waiting ? "Waiting for RGB" : "Pause preview";
+  if (pause.textContent !== action) pause.textContent = action;
+  pause.disabled = !rgbPaused && waiting;
   let text;
-  if (rgbPaused) text = "Preview paused. Keyboard lighting continues.";
+  if (rgbPaused) text = frame ? "Preview paused. Keyboard lighting continues." : "No frame from this zone yet. Resume to read its lighting.";
   else if (tab === "quick" && brightnessPreview !== null) text = "Brightness preview · " + brightnessPreview + "%";
-  else if (rgbFrameTime === null) text = "Waiting for keyboard lighting.";
-  else if (performance.now() - rgbFrameTime >= 750) text = "Showing the last lighting frame from your keyboard.";
+  else if (!frame) text = "Waiting for keyboard lighting.";
+  else if (waiting) text = "Showing the last lighting frame from your keyboard.";
+  else if (tab === "lighting" && area === 1) text = "Receiving live lighting from your keyboard.";
   else text = "Colors show the keyboard’s live backlight.";
   if (caption.textContent !== text) caption.textContent = text;
 }
 function checkRgbFrameAge() {
   rgbFreshnessTimer = 0;
   updateRgbCaption();
-  if (rgbFrameTime === null) return;
-  const remaining = 750 - (performance.now() - rgbFrameTime);
+  const frame = currentRgbFrame();
+  if (!frame) return;
+  const remaining = 750 - (performance.now() - frame.time);
   if (remaining > 0) rgbFreshnessTimer = setTimeout(checkRgbFrameAge, Math.ceil(remaining));
 }
-function receivedRgbFrame() {
-  const wasStale = rgbFrameTime === null || performance.now() - rgbFrameTime >= 750;
-  rgbFrameTime = performance.now();
+function receivedRgbFrame(zone, colors) {
+  const now = performance.now();
+  const wasStale = !rgbFrames[zone] || now - rgbFrames[zone].time >= 750;
+  rgbFrames[zone] = {colors,time:now};
   if (wasStale) updateRgbCaption();
   if (!rgbFreshnessTimer) rgbFreshnessTimer = setTimeout(checkRgbFrameAge, 750);
 }
-$("pauseRgb").onclick = () => {
+function toggleRgbPreview() {
   rgbPaused = !rgbPaused;
-  if (!rgbPaused) rgbFrameTime = null;
+  if (!rgbPaused) for (const frame of rgbFrames) if (frame) frame.time = -Infinity;
   drawKeyMap();
-};
+}
+$("pauseRgb").onclick = toggleRgbPreview;
 function readPreference(key, choices) {
   try {
     const value = localStorage.getItem("su66." + key);
@@ -610,6 +720,28 @@ function renderInterface() {
   }
 }
 const mapControl = $("mapTools").elements.namedItem("mapMetric");
+const narrowBoard = matchMedia("(max-width: 650px)");
+let fitQuickBoard = true;
+function syncBoardSize() {
+  const available = board && narrowBoard.matches && tab === "quick" && mapControl.value === "rgb";
+  const fit = available && fitQuickBoard;
+  const button = $("quickBoardSize");
+  button.hidden = !available;
+  button.disabled = busy || !board;
+  button.textContent = fit ? "Enlarge keys" : "Fit keyboard";
+  if (available) $("stage").dataset.boardSize = fit ? "fit" : "large";
+  else delete $("stage").dataset.boardSize;
+  $("keyboard").inert = busy || !board || fit || (tab === "lighting" && !lightingPaint);
+}
+$("quickBoardSize").onclick = () => {
+  fitQuickBoard = !fitQuickBoard;
+  syncBoardSize();
+  if (!fitQuickBoard) $("keyboard").querySelector('[tabindex="0"]')?.scrollIntoView({block:"nearest", inline:"nearest", container:"nearest"});
+};
+$("keyboard").parentElement.addEventListener("click", () => {
+  if ($("stage").dataset.boardSize === "fit") $("quickBoardSize").click();
+});
+narrowBoard.addEventListener("change", syncBoardSize);
 if (tuningViews.has(tab)) mapControl.value = tab === "quick" ? quickMapPreference() : tab === "rt" ? "rapid" : "actuation";
 const mobileMap = $("mobileMapMetric");
 for (const radio of mapControl)
@@ -621,15 +753,19 @@ const mapMetrics = {
   release: "Release",
 };
 function drawKeyMap() {
+  syncBoardSize();
   const tuning = tuningViews.has(tab);
-  $("mapTools").hidden = !tuning || !board;
+  const lighting = tab === "lighting";
+  $("mapTools").hidden = (!tuning && !lighting) || !board;
+  $("mapTools").querySelector("fieldset").hidden = lighting;
+  mobileMap.parentElement.hidden = lighting;
   const metric = mapControl.value;
   mobileMap.value = metric;
   const visible = tuning && metric !== "rgb";
-  $("pauseRgb").hidden = !tuning || metric !== "rgb" || !board;
+  $("pauseRgb").hidden = (!lighting && (!tuning || metric !== "rgb")) || !board;
   $("rgbCaption").hidden = $("pauseRgb").hidden;
   updateRgbCaption();
-  $("pauseRgb").textContent = rgbPaused ? "Resume preview" : "Pause preview";
+
   $("pauseRgb").title = "Pause or resume the on-screen backlight preview";
   const paired = metric === "rapid";
   $("keyboard").classList.toggle("paired-map", visible && paired);
@@ -710,12 +846,59 @@ async function connect() {
     layout();
     resetGraph();
     await read();
+    if (interruptedEdit) {
+      $("saveRecoveryText").textContent = interruptedEdit.text;
+      $("recoveryHint").textContent = "";
+      $("saveRecovery").hidden = false;
+    }
     if (autoReason) {
       notice(autoReason + " Settings reloaded.");
       autoReason = "";
     }
   });
 }
+$("reviewRecovery").onclick = async () => {
+  const edit = interruptedEdit;
+  if (!edit || !board || busy || changed() || !canLeaveSwitchCalibration()) return;
+  const hint = $("recoveryHint");
+  hint.textContent = "";
+  if (board.profile !== edit.slot) {
+    if (!edit.shared) {
+      hint.textContent = "To compare this edit, select " + edit.profile + " on the original keyboard.";
+      return;
+    }
+    hint.textContent = "This setting is shared across profiles. The edit began in " + edit.profile + ".";
+  }
+  let ready = false;
+  await job(async () => {
+    tab = edit.tab;
+    if (tab === "lighting") { area = edit.area; lightingPaint = edit.lightingPaint; hardwareStripLed = edit.led; }
+    if (tab === "remap") layer = edit.layer;
+    const keys = board.keys.filter(k => edit.positions.includes(posId(k)));
+    selection = new Set(keys.map(posId));
+    key = keys.find(k => posId(k) === edit.selectedKey) || keys[0] || board.keys[0];
+    if (tuningViews.has(tab)) mapControl.value = {quick:quickMapPreference(), rt:"rapid", tuning:"actuation"}[tab];
+    resetGraph();
+    await read();
+    ready = true;
+  });
+  if (!ready || !board || edit !== interruptedEdit) return;
+  if (edit.tab === "remap" && edit.os !== (remapSystem === 1 ? "macOS" : "Windows")) {
+    hint.textContent = "To compare this assignment, select the " + edit.os + " layout on the original keyboard.";
+    return;
+  }
+  const control = edit.control && $(edit.control);
+  const target = control?.getClientRects().length ? control : $("panelTitle");
+  if (target.tabIndex < 0) target.tabIndex = -1;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:"center"});
+};
+$("dismissRecovery").onclick = () => {
+  interruptedEdit = null;
+  $("saveRecovery").hidden = true;
+  syncControls();
+  $("profile").focus({preventScroll:true});
+};
 async function navigate(task) {
   if (busy) await activeJob;
   if (!board || busy) return;
@@ -749,7 +932,7 @@ async function read({ reuseMap = false } = {}) {
   snapshots = {};
   if (!tuningViews.has(tab)) keyMapRecords = null;
   $("fields").replaceChildren();
-  if (!bulkTab() && selection.size !== 1) selection = new Set([posId(key)]);
+  if (tab !== "lighting" && !bulkTab() && selection.size !== 1) selection = new Set([posId(key)]);
   $("remapLayers").hidden = tab !== "remap";
   if (tab === "remap") {
     for (const button of $("remapLayers").querySelectorAll("button"))
@@ -942,6 +1125,7 @@ function numeric(name, id, initial, min, max, scale, unit, linked = false) {
   row.append(slider, box, suffix);
 }
 let splitSensitivity = null, sensitivityScope = "";
+let assignmentCategory = "Keyboard", assignmentQuery = "";
 function render() {
   const p = bytes(original);
   $("fields").replaceChildren();
@@ -1056,62 +1240,100 @@ function render() {
     if (tab === "tuning")
       hint("Top and bottom dead zones ignore movement at either end of the switch’s travel.");
   } else if (tab === "remap") {
-    const current = mixedValue(5),
-      [row, text] = field("Assignment");
-    const sel = document.createElement("select");
-    sel.id = "code";
-    text.htmlFor = "code";
-    row.append(sel);
+    const current = mixedValue(5);
+    const palette = hwNode("section", $("fields"), undefined, "remap-palette");
+    const header = hwNode("div", palette, undefined, "remap-picker-head");
+    const assignment = hwNode("div", header, undefined, "remap-assignment");
+    hwNode("label", assignment, "Assignment for " + (selection.size === 1 ? physical() : selection.size + " keys")).htmlFor = "code";
+    const value = hwNode("output", assignment);
+    value.id = "code";
+    const search = hwNode("input", header);
+    search.type = "search";
+    search.setAttribute("aria-label","Find an assignment");
+    search.placeholder = "Find an assignment…";
+    search.id = "assignmentSearch";
+    search.value = assignmentQuery;
     const special = new Set(Object.values(board.groups).flatMap((group) => Object.keys(group).map(Number)));
     const base = [...new Set([...names.keys(), ...board.factoryCodes])]
       .filter((c) => !special.has(c))
       .sort((a, b) => a - b);
-    const groups = {
-      "Keyboard keys": Object.fromEntries(base.map((c) => [c, label(c)])),
-      ...board.groups,
-    };
-    if (current === null) sel.add(new Option("Mixed assignments", ""));
-    else if (!names.has(current)) sel.add(new Option(label(current), current));
-    for (const [name, entries] of Object.entries(groups)) {
-      const group = document.createElement("optgroup");
-      group.label = name;
-      for (const [c, n] of Object.entries(entries)) group.append(new Option(n, c));
-      sel.append(group);
-    }
-    sel.value = draft.code ?? current ?? "";
-    sel.onchange = () => update("code", Number(sel.value), current);
-    const [searchRow, searchLabel] = field("Find an assignment");
-    const search = document.createElement("input");
-    search.type = "search";
-    search.id = searchLabel.htmlFor = "assignmentSearch";
-    search.placeholder = "Key, media, profile…";
-    searchRow.append(search);
-    const results = document.createElement("div");
-    results.className = "assignment-results";
-    const resultCount = document.createElement("output");
-    resultCount.className = "search-count";
-    $("fields").append(resultCount, results);
-    search.oninput = () => {
-      results.replaceChildren();
-      resultCount.textContent = "";
-      const term = search.value.trim().toLowerCase();
-      if (!term) return;
-      for (const opt of sel.querySelectorAll("optgroup option")) {
-        if (!(opt.label + " " + opt.parentElement.label).toLowerCase().includes(term)) continue;
-        const button = document.createElement("button");
-        button.type = "button";
-        button.textContent = opt.label;
-        button.title = opt.parentElement.label;
-        button.onclick = () => {
-          sel.value = opt.value;
-          sel.dispatchEvent(new Event("change"));
-          sel.focus();
-        };
-        results.append(button);
+    const groups = {Keyboard:base.map(code => [code,label(code)])};
+    for (const [name, entries] of Object.entries(board.groups)) {
+      for (const [raw,title] of Object.entries(entries)) {
+        const code = Number(raw);
+        let category = name;
+        if (code >= 61957 && code <= 61960) {
+          if (code - 61957 >= board.count) continue;
+          category = "Profiles";
+        }
+        (groups[category] ||= []).push([code,title]);
       }
-      const count = results.childElementCount;
-      resultCount.textContent = count === 1 ? "1 match" : count + " matches";
+    }
+    if (!groups[assignmentCategory]) assignmentCategory = "Keyboard";
+    const categories = hwNode("div", palette, undefined, "remap-categories");
+    categories.setAttribute("role","group");
+    categories.setAttribute("aria-label","Assignment categories");
+    const grid = hwNode("div", palette, undefined, "remap-choices");
+    grid.setAttribute("role","group");
+    grid.setAttribute("aria-label","Assignment choices");
+    const feedback = hwNode("output", palette, undefined, "remap-matches");
+    function reflectSelection() {
+      const selected = draft.code ?? current;
+      value.value = selected === null ? "Mixed assignments" : label(selected);
+      for (const button of grid.children) button.setAttribute("aria-pressed",Number(button.dataset.code) === selected);
+    }
+    function selectCode(code) {
+      update("code",code,current);
+      reflectSelection();
+    }
+    function listChoices() {
+      const term = assignmentQuery.trim().toLowerCase();
+      for (const button of categories.children)
+        button.setAttribute("aria-pressed",!term && button.textContent === assignmentCategory);
+      grid.replaceChildren();
+      grid.classList.toggle("keyboard-choices", !term && assignmentCategory === "Keyboard");
+      for (const [name, entries] of Object.entries(groups)) {
+        if (!term && name !== assignmentCategory) continue;
+        for (const [code,title] of entries) {
+          if (term && !(name + " " + title).toLowerCase().includes(term)) continue;
+          const button = hwButton(grid, title, () => selectCode(code));
+          button.id = "assignment-" + code;
+          button.dataset.code = code;
+          button.tabIndex = -1;
+        }
+      }
+      reflectSelection();
+      const entry = grid.querySelector('[aria-pressed="true"]') || grid.firstElementChild;
+      if (entry) entry.tabIndex = 0;
+      const count = grid.childElementCount;
+      feedback.textContent = !term ? "" : count === 0 ? "No matching assignments" : count === 1 ? "1 matching assignment" : count + " matching assignments";
+    }
+    for (const name of Object.keys(groups)) hwButton(categories,name,() => {
+      assignmentCategory = name;
+      assignmentQuery = search.value = "";
+      listChoices();
+    });
+    search.oninput = () => { assignmentQuery = search.value; listChoices(); };
+    search.onkeydown = event => {
+      if (event.key === "ArrowDown" && grid.firstElementChild) {
+        event.preventDefault();
+        grid.firstElementChild.focus();
+      }
     };
+    grid.onfocusin = event => {
+      const previous = grid.querySelector('[tabindex="0"]');
+      if (previous) previous.tabIndex = -1;
+      event.target.tabIndex = 0;
+    };
+    grid.onkeydown = event => {
+      if (!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End"].includes(event.key)) return;
+      event.preventDefault();
+      const items = Array.from(grid.children), index = items.indexOf(event.target);
+      const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+      const next = {ArrowLeft:index-1,ArrowRight:index+1,ArrowUp:index-columns,ArrowDown:index+columns,Home:0,End:items.length-1};
+      items[Math.max(0,Math.min(next[event.key],items.length-1))].focus();
+    };
+    listChoices();
     const chord = document.createElement("details"),
       summary = document.createElement("summary");
     summary.textContent = "Modifier combination";
@@ -1148,16 +1370,12 @@ function render() {
     chordButton.onclick = () => {
       const mask = toggles.reduce((value, box, i) => (box.checked ? value | (1 << i) : value), 0);
       const code = 0x1000 | (mask << 8) | Number(ordinary.value);
-      if (!Array.from(sel.options).some((opt) => opt.value === String(code)))
-        sel.add(new Option(label(code), code));
-      sel.value = code;
-      update("code", code, current);
+      selectCode(code);
     };
     if (selection.size === 1) {
       const def = layerMap[posId(key)][1];
       actionButton("Use factory assignment · " + label(def), () => {
-        update("code", def, current);
-        render();
+        selectCode(def);
       });
     }
   }
@@ -1353,8 +1571,8 @@ async function tick() {
     const travel = Boolean(travelSettings?.max) && visible(document.querySelector(".meter"));
     const keysVisible = visible($("keyboard"));
     const tester = tab === "tester" && (keysVisible || travel || visible($("pressedKeys")));
-    const wantsRGB = tab === "lighting" || (tuningViews.has(tab) && mapControl.value === "rgb" && !rgbPaused);
-    const zone = visible($("hwStrip")) ? 1 : keysVisible && tab !== "tester" && wantsRGB ? 0 : null;
+    const wantsRGB = !rgbPaused && (tab === "lighting" || (tuningViews.has(tab) && mapControl.value === "rgb"));
+    const zone = !wantsRGB ? null : visible($("hwStrip")) ? 1 : keysVisible ? 0 : null;
     const inputsVisible = travel || tester;
     if (!inputsVisible) interval = zone === null ? 100 : 1000 / 30;
     if (!inputsVisible && zone === null) {
@@ -1386,7 +1604,7 @@ async function tick() {
     }
     if (frame) {
       lastFrame = start;
-      if (!(tuningViews.has(tab) && rgbPaused)) await hardwareFrame(frame);
+      if (!rgbPaused) await hardwareFrame(frame);
     }
   } catch (e) {
     if (version === context || !board) notice(e.message);
@@ -1485,7 +1703,7 @@ function openView(next, lightingZone) {
   if (tab === next || !canLeaveSwitchCalibration()) return;
   return navigate(async () => {
     if (!canLeaveSwitchCalibration()) return;
-    if (lightingZone !== undefined) area = lightingZone;
+    if (lightingZone !== undefined) { area = lightingZone; lightingPaint = false; }
     tab = next;
     if (tuningViews.has(tab)) mapControl.value = {quick:quickMapPreference(), rt:"rapid", tuning:"actuation"}[tab];
     resetGraph();
@@ -1539,7 +1757,8 @@ function editProfileShortcuts() {
         const view = await api("layer", {layer:+bank.value, withSystem:true});
         mapping = view.mapping;
         system = view.system;
-        $("shortcutContext").textContent = "Applies in " + profileLabel(board.profile) + " on " + (system ? "macOS" : "Windows") + ".";
+        dialog.dataset.os = system ? "macOS" : "Windows";
+        $("shortcutContext").textContent = "Applies in " + profileLabel(board.profile) + " on " + dialog.dataset.os + ".";
         showKeys();
       } catch (error) {
         mapping = null;
@@ -1617,6 +1836,7 @@ function editProfileShortcuts() {
 }
 $("profileShortcut").onclick = editProfileShortcuts;
 async function refreshProfile(slot) {
+  if (slot !== board.profile) clearRgbFrames();
   board.profile = slot;
   draft = {};
   clearTimeout(saveTimer);
@@ -1625,10 +1845,8 @@ async function refreshProfile(slot) {
   saveError = "";
   brightnessPreview = null;
   quickState = null;
-  rgbFrameTime = null;
   keyMapRecords = null;
-  undoLog.length = 0;
-  redoLog.length = 0;
+  useProfileHistory(slot);
   $("profile").value = slot;
   resetGraph();
   board.shortcutKeys = await api("shortcuts");
@@ -1659,10 +1877,11 @@ $("profile").onchange = () => {
 };
 async function replay(from, to, backward) {
   const entry = from.at(-1);
-  if (!entry) return;
+  if (!entry || entry.slot !== board?.profile) return;
   recordingHistory = false;
   try {
     const current = await api("profile_export");
+    if (current.sourceSlot !== entry.slot) throw Error("The active profile changed. Check the selected profile and try again.");
     let desired = backward ? entry.before : entry.after;
     let matches = true;
     if (entry.edits) {

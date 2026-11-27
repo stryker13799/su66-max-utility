@@ -1,11 +1,13 @@
 import argparse
 import hashlib
 import json
+import select
 import socket
 import sys
 import threading
 import time
 import webbrowser
+from uuid import UUID
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -26,6 +28,7 @@ for script in (
     "hardware",
     "polling",
     "updates",
+    "launcher-client",
     "shell",
     "vendor-profile",
     "vendor-sdk",
@@ -98,6 +101,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/alive":
             self.server.last_seen = time.monotonic()
             return self.reply(200, "text/plain", b"ok")
+        if self.path.startswith("/launcher-session/") and isinstance(self.server, UtilityServer):
+            return self.launcher_session()
         asset = ASSETS.get(self.path)
         if not asset or not (ROOT / asset[0]).is_file():
             return self.reply(404, "text/plain", b"Not found")
@@ -105,8 +110,36 @@ class Handler(BaseHTTPRequestHandler):
         content = (ROOT / asset[0]).read_bytes()
         if self.path == "/":
             meta = f'<meta name="su66-build" content="{RUNNING_BUILD}">'
+            if isinstance(self.server, UtilityServer):
+                meta += '<script defer src="/launcher-client.js"></script>'
             content = content.replace(b"<head>", b"<head>" + meta.encode(), 1)
         self.reply(200, asset[1], content)
+
+    def launcher_session(self):
+        client = self.path.removeprefix("/launcher-session/")
+        try:
+            if str(UUID(client)) != client or self.headers.get("Sec-Fetch-Site") != "same-origin":
+                raise ValueError
+        except ValueError:
+            return self.reply(403, "text/plain", b"Open the local utility.")
+        with self.server.condition:
+            if self.server.closing or client in self.server.clients:
+                return self.reply(409, "text/plain", b"Launcher session unavailable.")
+            self.server.clients.add(client)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(b"data: ready\n\n")
+            # A closed tab makes the connection readable even while its browser sleeps.
+            while not select.select([self.connection], [], [], 20)[0]:
+                self.wfile.write(b": connected\n\n")
+        except OSError:
+            pass
+        finally:
+            with self.server.condition:
+                self.server.clients.discard(client)
 
     def do_POST(self):
         if (
@@ -132,8 +165,24 @@ class Handler(BaseHTTPRequestHandler):
         except (TypeError, KeyError, ValueError):
             return self.reply(400, "application/json", b'{"error":"Invalid request."}')
         self.server.last_seen = time.monotonic()
+        if isinstance(self.server, UtilityServer) and action == "quit_launcher":
+            error = self.server.prepare_quit(data.get("client"))
+            if error:
+                return self.reply(409, "application/json", json.dumps({"error": error}).encode())
+            self.reply(200, "application/json", b'{"closed":true}')
+            self.server.quit_requested.set()
+            # Wake handle_request() without waiting for its idle timeout.
+            try:
+                with socket.create_connection(self.server.server_address, timeout=1):
+                    pass
+            except OSError:
+                pass
+            return
         try:
-            result = self.server.studio.request(action, data)
+            if isinstance(self.server, UtilityServer):
+                result = self.server.device_request(action, data)
+            else:
+                result = self.server.studio.request(action, data)
         except Exception as error:
             result = {"error": str(error) or "The device operation failed."}
         self.reply(200, "application/json", json.dumps(result).encode())
@@ -141,6 +190,44 @@ class Handler(BaseHTTPRequestHandler):
 
 class UtilityServer(ThreadingHTTPServer):
     allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.condition = threading.Condition()
+        self.clients = set()
+        self.pending = 0
+        self.closing = False
+        self.quit_requested = threading.Event()
+
+    def device_request(self, action, data):
+        with self.condition:
+            if self.closing:
+                return {"error": "The launcher is closing."}
+            self.pending += 1
+        try:
+            return self.studio.request(action, data)
+        finally:
+            with self.condition:
+                self.pending -= 1
+                self.condition.notify_all()
+
+    def prepare_quit(self, client):
+        with self.condition:
+            if not isinstance(client, str) or client not in self.clients:
+                return "Reopen the local utility to quit the launcher."
+            if len(self.clients) > 1:
+                return "Close the other utility tabs after saving their edits, then try again."
+            if self.closing:
+                return "The launcher is already closing."
+            self.closing = True
+            self.condition.wait_for(lambda: not self.pending)
+        try:
+            self.studio._board.close()
+        except OSError:
+            with self.condition:
+                self.closing = False
+            return "The keyboard is still busy. Finish the current operation and try again."
+        return None
 
     def server_bind(self):
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
@@ -180,8 +267,8 @@ def reuse_launcher(port, no_browser):
         else:
             show_notice(
                 "Another version is already using the keyboard. Finish saving your edits "
-                "and close all SU66 Max Utility tabs. The previous launcher exits after "
-                "about five minutes. Then open this launcher again."
+                "and choose Quit launcher in its Updates screen. Older versions exit "
+                "about five minutes after you close all their tabs. Then open this launcher again."
             )
     return True
 
@@ -214,7 +301,7 @@ def main():
     if not options.no_browser:
         webbrowser.open("http://" + server.host + "/")
     try:
-        while time.monotonic() - server.last_seen < 300 or threading.active_count() > 1:
+        while not server.quit_requested.is_set() and (time.monotonic() - server.last_seen < 300 or threading.active_count() > 1):
             server.handle_request()
     finally:
         server.server_close()

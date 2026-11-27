@@ -34,7 +34,7 @@
   content: ""; display: inline-block; width: 6px; height: 6px;
   border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg);
 }
-#quickHardware { grid-template-columns: minmax(0,3fr) minmax(188px,1fr); margin: 12px 0 0; }
+#quickHardware { grid-template-columns: minmax(0,3fr) minmax(188px,1fr); margin: 12px 0; }
 body[data-view=quick] .panels .meter { order: 0; }
 .quick-card h2 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px 10px; }
 .quick-scope { color: var(--muted); font: 500 12px/1.4 "Segoe UI", sans-serif; letter-spacing: normal; }
@@ -43,8 +43,13 @@ body[data-view=quick] .panels .meter { order: 0; }
 #quickHardware select, .rgb-workbench :is(select,.hw-hex) { min-height: 36px; }
 #quickHardware .quick-lights {
   align-items: end;
-  grid-template-columns: minmax(252px,1.3fr) repeat(2,minmax(0,1fr)) minmax(94px,.85fr);
+  grid-template-columns: repeat(2,minmax(0,1fr)) minmax(264px,1.3fr) minmax(94px,.85fr);
 }
+.quick-light-primary, .quick-light-options { display: contents; }
+#quickHardware .quick-light-primary .quick-card-head { grid-column: 1 / -1; margin-bottom: 0; }
+#quickHardware .quick-light-options > h3 { display: none; }
+#quickEffect { text-overflow: ellipsis; }
+.update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 :is(#quickHardware,.rgb-workbench) .field input[type=range] {
   appearance: none; height: 36px; cursor: pointer; background: transparent;
 }
@@ -58,6 +63,8 @@ body[data-view=quick] .panels .meter { order: 0; }
 }
 .rgb-workbench .hw-native-choice { display: none; }
 body[data-view=quick] :is(.quick-card,.panels .meter) { border: 1px solid var(--line); }
+body:is([data-view=rt],[data-view=tuning],[data-view=tester]) .panels { align-items: stretch; }
+body:is([data-view=rt],[data-view=tuning],[data-view=tester]) .panels > .panel { border: 1px solid var(--line); }
 body[data-view=quick] #motionSwitch { display: block; height: 90px; filter: grayscale(1); }
 #quickHardware output { min-width: 0; color: var(--ink); }
 .rgb-workbench { grid-template-columns: minmax(0,0.84fr) minmax(0,1.25fr); gap: 12px; }
@@ -65,19 +72,25 @@ body[data-view=quick] #motionSwitch { display: block; height: 90px; filter: gray
   grid-column: 1 / -1; flex-wrap: wrap; justify-content: flex-start;
   gap: 8px 12px; margin: 0; padding: 0 0 2px;
 }
+.rgb-workbench .rgb-scope-note { flex-basis: 100%; margin: 0; }
 .rgb-workbench #hwStrip { flex: 1 0 160px; }
 .rgb-workbench .rgb-color { grid-row: span 2; align-self: stretch; }
+.rgb-workbench .lighting-modes { display:flex; gap:4px; flex-wrap:wrap; }
+.rgb-workbench .rgb-individual { grid-column:1 / -1; }
+body[data-view=lighting][data-lighting-scope=effects] .stagefoot :is(#selected,#chooseKey) { display:none; }
+body[data-view=lighting][data-lighting-scope=effects] #stageLabel { border:0; padding-left:0; }
 .rgb-workbench .hw-card :is(label,summary) { font-size: 13px; }
 .rgb-workbench .hw-visibility, .rgb-workbench .hint { line-height: 1.45; }
 .rgb-workbench .hw-visibility { margin: 8px 0 0; }
 .rgb-workbench .field:has(#effect) { flex-wrap: wrap; }
-.rgb-workbench #effect { width: auto; max-width: 100%; }
+.rgb-workbench .hw-card:has(#effect) { --effect-width: min(100%, 18rem); }
+.rgb-workbench #effect { width: var(--effect-width); max-width: 100%; margin-inline-start: auto; }
 .effect-gallery summary {
-  display: flex; align-items: center; gap: 10px; min-height: 38px; width: fit-content; max-width: 100%;
+  display: flex; align-items: center; gap: 10px; min-height: 38px; width: var(--effect-width); margin-inline-start: auto;
   padding: 4px 8px; background: var(--raised); border: 1px solid var(--line); border-radius: 5px;
 }
 .effect-gallery summary .effect-sample { width: 72px; }
-.effect-gallery summary::after { margin: 0 2px 3px 6px; transform: rotate(135deg); }
+.effect-gallery summary::after { margin: 0 2px 3px auto; transform: rotate(135deg); }
 .effect-gallery[open] summary::after { margin-bottom: -2px; transform: rotate(-45deg); }
 .effect-gallery summary::-webkit-details-marker { display: none; }
 .effect-sample {
@@ -148,16 +161,42 @@ body[data-view=quick] #motionSwitch { display: block; height: 90px; filter: gray
 @media (max-width: 650px) {
   #stage #keyboard { padding: 6px 4px 8px; border-radius: 7px; }
   #stage :is(.key,.value-map .key) { height: clamp(27px,7cqw,36px); }
-  :is(body[data-view=remap], body[data-view=tuning], body[data-view=rt], body[data-view=advanced], body[data-view=switches], body[data-view=lighting], body[data-view=quick]:has(.value-map)) #stage {
+  :is(body[data-view=remap], body[data-view=tuning], body[data-view=rt], body[data-view=advanced], body[data-view=switches], body[data-view=lighting], body[data-view=quick]:has(.value-map, [data-board-size=large])) #stage {
     .board-scroll-hint { display: block; margin: 4px 2px 6px; color: var(--muted); font-size: 12px; }
-    #keyboard { min-width: 748px; }
+    #keyboard { min-width: 768px; }
     .key { height: 44px; font-size: 12px; }
   }
+  #stage[data-board-size=fit] #stageLabel { display: none; }
+  #stage #stageLabel:not(:empty) { flex-basis: 100%; border: 0; padding-left: 0; color: var(--muted); font-size: 12px; }
+  #stage[data-board-size=fit] .board-scroll { cursor: zoom-in; }
+  #stage[data-board-size=fit] .key { height: clamp(18px,5cqw,26px); }
+  #stage[data-board-size=fit] .key:not(.selected) .key-legend { visibility: hidden; }
+  #stage[data-board-size=fit] .key.selected .key-legend { font-size: 10px; }
+  #quickBoardSize { padding-inline: 10px; font-size: 13px; }
+  #stage :is(#mobileMapMetric,#pauseRgb,#chooseKey,#quickBoardSize), #quickHardware .field :is(input,select), #fields .field :is(input[type=range],input[type=number],select), #fields :is(#splitSensitivity,#hw-shake[type=checkbox]), .sidebar button, .connect-header button, #retryConnection, dialog :is(button,select) { min-height: 44px; min-width: 44px; }
+  .section-top:has(.selection:not([hidden])) { display: block; position: relative; padding-bottom: 4px; margin-block: 8px 4px; }
+  .section-top:has(.selection:not([hidden])) h1 { display: flex; align-items: center; min-height: 44px; padding-right: 118px; }
+  .selection summary { position: absolute; top: 5px; right: 0; display: list-item; list-style-position: inside; min-height: 44px; padding: 12px 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); cursor: pointer; font-size: 12px; }
+  .selection-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; margin-top: 8px; }
+  .selection-actions button { min-height: 44px; font-size: 13px; }
   #stage .map-tools { justify-content: flex-start; }
-  #quickHardware .hw-card, .rgb-workbench .hw-card { padding: 14px; }
-  #quickHardware .quick-card-head { margin-bottom: 6px; }
-  #quickHardware .quick-card-head button { min-height: 34px; }
-  #quickHardware .field:has(:is(#quickEffect,#quickPower)) { grid-column: 1/-1; }
+  #quickHardware:has(#quickRate) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  #quickHardware :is(.hw-card:has(.quick-lights),.quick-lights,.quick-card-head) { display: contents; }
+  #quickHardware :is(.quick-light-primary,.hw-card:has(#quickRate),.quick-light-options) {
+    display: grid; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+  }
+  #quickHardware :is(.quick-light-primary,.hw-card:has(#quickRate)) { grid-row: 1; grid-template-rows: auto 1fr auto; gap: 4px; }
+  #quickHardware h3 { margin: 0; font-size: 15px; }
+  #quickHardware .field:has(:is(#quickBrightness,#quickRate)) { grid-row: 2; }
+  #quickHardware .quick-card-head button { grid-row: 3; min-height: 44px; width: fit-content; text-align: left; }
+  #quickHardware .quick-light-options { grid-template-columns: repeat(2,minmax(0,1fr)); grid-column: 1 / -1; gap: 8px 16px; }
+  #quickHardware .quick-light-options > h3 { display: block; grid-column: 1 / -1; }
+  #quickHardware .quick-light-options .field:has(#quickEffect) { grid-column: 1 / -1; grid-row: 2; }
+  .update-actions button { min-height: 44px; }
+  .rgb-workbench .hw-card { padding: 14px; }
+  .rgb-workbench .hw-card:has(#effect) { --effect-width: 100%; }
+  .rgb-workbench .field:has(#effect) { gap: 4px; }
+  .effect-gallery summary { min-height: 44px; }
 
   .rgb-color .hw-swatches .hw-swatch { height: 35px; }
 }

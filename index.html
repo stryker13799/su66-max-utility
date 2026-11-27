@@ -127,7 +127,7 @@ SOFTWARE.
           <h2>Keyboard settings</h2>
           <button type="button" data-tab="device" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"></use></svg><span>General settings</span></button>
           <button type="button" data-tab="switches" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrows-vertical"></use></svg><span>Switch selector</span></button>
-          <button type="button" data-tab="polling" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-timeline-event"></use></svg><span>Polling rate test</span></button>
+          <button type="button" data-tab="polling" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-timeline-event"></use></svg><span>Polling rate diagnostics</span></button>
         </div>
         <div class="nav-group" data-settings hidden>
           <h2>Utility</h2>
@@ -163,6 +163,13 @@ SOFTWARE.
         </div>
       </header>
 
+      <aside id="saveRecovery" hidden>
+        <div role="status"><strong>Last edit unverified</strong><div id="saveRecoveryText"></div><div id="recoveryHint"></div></div>
+        <div class="recovery-actions">
+          <button id="reviewRecovery" type="button">Review settings</button>
+          <button id="dismissRecovery" type="button">Dismiss</button>
+        </div>
+      </aside>
       <section class="offline-panel" id="offlinePanel" aria-labelledby="offlineTitle">
         <header class="connect-header">
           <strong><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg> SU66 Max Configurator</strong>
@@ -178,7 +185,7 @@ SOFTWARE.
             <button id="retryConnection" type="button">Check connection</button>
           </div>
           <p id="offlineReason" role="status"></p>
-          <button id="offlineUpdates" type="button">Updates and firmware</button>
+          <button id="offlineUpdates" type="button"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Updates and firmware</button>
         </div>
       </section>
       <section id="stage" aria-label="Physical keyboard layout">
@@ -204,22 +211,25 @@ SOFTWARE.
         </form>
         <p class="board-scroll-hint">Scroll sideways to see more keys.</p>
         <div class="board-scroll"><div id="keyboard" aria-label="Choose keys"><div class="waiting">Reading keyboard layout…</div></div></div>
-        <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><span id="mapDetail" hidden></span><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
+        <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><button id="quickBoardSize" type="button" aria-controls="keyboard" hidden>Enlarge keys</button><span id="mapDetail" hidden></span><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
       </section>
       <div class="section-top">
         <h1 id="panelTitle">Quick Settings</h1>
-        <div class="selection" aria-label="Key selection tools">
+        <details class="selection" open><summary>Selection tools</summary>
+          <div class="selection-actions" role="group" aria-label="Key selection tools">
           <button type="button" id="touchSelect" aria-pressed="false">Multi-select</button>
           <button type="button" id="selectAll">Select all keys</button>
           <button type="button" id="selectWasd">WASD</button>
           <button type="button" id="matchKeys" title="Select keys with the same displayed value" hidden>Select matching</button>
           <button type="button" id="invertSelection">Invert</button>
           <button type="button" id="clearSelection">Clear</button>
-        </div>
+          </div>
+        </details>
       </div>
       <div id="selectionBox" aria-hidden="true" hidden></div>
 
       <div id="profileSlots" class="profile-slots" role="group" aria-label="Onboard profile slots" hidden></div>
+      <section id="quickHardware" aria-label="Profile lighting and USB settings" hidden></section>
       <div class="panels">
         <section class="panel editor" aria-labelledby="panelTitle">
           <div class="editor-context"><span id="scope" class="chip"></span></div>
@@ -237,7 +247,6 @@ SOFTWARE.
           <div class="graphfoot"><span>Last 4 seconds</span></div>
         </section>
       </div>
-      <section id="quickHardware" aria-label="Profile lighting and USB settings" hidden></section>
     </main>
   </div>
 

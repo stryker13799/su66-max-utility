@@ -1,11 +1,18 @@
 """Exercise the update page against current, replaced and unavailable releases."""
 
+import json
+import socket
+import subprocess
 import sys
+import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -15,6 +22,95 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UpdateTests(unittest.TestCase):
+    def test_quitting_native_launcher_drains_requests_and_protects_other_tabs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            ready, finish = Path(temp) / "saving", Path(temp) / "finish"
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+            # Run the production server loop in its own process with an unplugged keyboard.
+            fake = """
+import sys, time
+from pathlib import Path
+import launcher
+started, release = map(Path, sys.argv[1:3])
+del sys.argv[1:3]
+def request(self, action, data):
+    if action == 'test_save':
+        started.touch()
+        for _ in range(400):
+            if release.exists(): return {'value': True}
+            time.sleep(.05)
+    return {'offline': True, 'error': 'Keyboard disconnected.'}
+launcher.Studio.request = request
+"""
+            process = subprocess.Popen([sys.executable, "-c", fake + "\nlauncher.main()", str(ready),
+                                        str(finish), "--no-browser", "--port", str(port)], cwd=ROOT)
+            origin = f"http://127.0.0.1:{port}"
+            try:
+                for _ in range(100):
+                    if launcher.read_peer(port, "/identity"):
+                        break
+                    self.assertIsNone(process.poll())
+                    time.sleep(.05)
+                def post(action, data, site=origin):
+                    request = Request(origin + "/api", data=json.dumps({"action":action, "data":data}).encode(),
+                        headers={"Origin":site, "Content-Type":"application/json", "X-Switchboard":"1"})
+                    with urlopen(request, timeout=25) as reply:
+                        return json.load(reply)
+                with self.assertRaises(HTTPError) as denied:
+                    post("quit_launcher", {"client":"not-a-tab"}, site="https://example.org")
+                self.assertEqual(denied.exception.code, 403)
+                with self.assertRaises(HTTPError) as unregistered:
+                    post("quit_launcher", {"client":"not-a-tab"})
+                self.assertEqual(unregistered.exception.code, 409)
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch(channel="chrome")
+                    page, other = browser.new_page(), browser.new_page()
+                    for tab in (page, other):
+                        tab.goto(origin)
+                        tab.wait_for_function("launcherSession.readyState === EventSource.OPEN")
+                    page.locator("#offlineUpdates").click()
+                    quit_button = page.get_by_role("button", name="Quit launcher")
+                    status = page.locator("#offlineUpdateContent [role=status]")
+                    quit_button.click()
+                    expect(status).to_contain_text("other utility tabs")
+                    other.close()
+                    page.evaluate("draft = {name:'unfinished'}")
+                    quit_button.click()
+                    expect(status).to_contain_text("Finish saving")
+                    page.evaluate("() => { draft = {}; saving = true; activeJob = new Promise(r => window.finishedEdit = r); }")
+                    quit_button.click()
+                    expect(quit_button).to_be_disabled()
+                    saved = []
+                    save = threading.Thread(target=lambda: saved.append(post("test_save", {})))
+                    save.start()
+                    for _ in range(100):
+                        if ready.exists():
+                            break
+                        time.sleep(.02)
+                    self.assertTrue(ready.exists())
+                    with page.expect_request(lambda req: req.url.endswith("/api") and req.post_data_json["action"] == "quit_launcher"):
+                        page.evaluate("saving = false; activeJob = null; window.finishedEdit()")
+                    for _ in range(50):
+                        if post("connect", {}).get("error") == "The launcher is closing.":
+                            break
+                        time.sleep(.02)
+                    else:
+                        self.fail("The launcher continued admitting device requests during shutdown.")
+                    self.assertIsNone(process.poll())
+                    finish.touch()
+                    expect(page.get_by_role("heading", name="Launcher closed")).to_be_visible()
+                    save.join(5)
+                    self.assertFalse(save.is_alive())
+                    self.assertEqual(saved, [{"value": True}])
+                    self.assertEqual(process.wait(5), 0)
+            finally:
+                finish.touch()
+                if process.poll() is None:
+                    process.terminate()
+                    process.wait(5)
+
     def test_existing_launcher_owns_its_port_across_builds(self):
         class ExistingLauncher(BaseHTTPRequestHandler):
             def do_GET(self):
@@ -111,6 +207,11 @@ class UpdateTests(unittest.TestCase):
                 renderUpdates(document.querySelector('main'));
             }""")
             expect(page.get_by_text("Installed version 0.1.3.0")).to_be_visible()
+            expect(page.get_by_text(build, exact=True)).to_be_hidden()
+            page.get_by_text("Build details").click()
+            expect(page.get_by_text(build, exact=True)).to_be_visible()
+            expect(page.get_by_role("button", name="Copy build ID")).to_be_visible()
+            expect(page.get_by_role("button", name="Quit launcher")).to_have_count(0)
             check = page.get_by_role("button", name="Check for app updates")
             status = page.get_by_role("status")
             reload = page.get_by_role("button", name="Load available build")
@@ -131,7 +232,12 @@ class UpdateTests(unittest.TestCase):
                 main.replaceChildren();
                 renderUpdates(main);
             }""")
-            page.get_by_role("button", name="Check installed copy").click()
+            expect(page.get_by_role("link", name="Windows downloads on GitHub")).to_have_attribute(
+                "href", "https://github.com/stryker13799/su66-max-utility/releases")
+            page.get_by_text("Build details").click()
+            expect(page.get_by_role("link", name="Build the Windows edition from source")).to_have_attribute(
+                "href", "https://github.com/stryker13799/su66-max-utility#running-from-source")
+            page.get_by_role("button", name="Compare with file on disk").click()
             expect(status).to_contain_text("installed copy has changed")
             expect(reload).to_be_hidden()
             browser.close()

@@ -48,7 +48,9 @@ Open **SU66 Max Utility.exe** on Windows with the keyboard connected over USB.
 The launcher opens a browser tab and serves the interface on the loopback address, normally `http://127.0.0.1:37666/`.
 Windows HID handles keyboard access, so the browser does not need pairing permission.
 Reopening the launcher brings up the app again.
-The local USB service exits after five minutes without a page heartbeat.
+Choose **Quit launcher** in **Updates** to stop the local USB service immediately after its pending requests finish.
+Updates is also accessible from the connection screen with the keyboard unplugged.
+If you leave by closing all tabs, the launcher exits after about five minutes.
 
 ## Editing
 
@@ -79,11 +81,12 @@ On firmware 0.1.3.0, color overrides painted onto individual keys and strip LEDs
 **General settings** contains polling rate, OS layout, backlight sleep, stabilization and factory reset.
 **Switch selector** includes per-key switch presets and physical calibration.
 **Interface** saves your preferred startup page and Quick Settings map in this browser.
-**Polling rate test** reads the configured rate and, on Windows, the active keyboard USB endpoint interval.
+**Polling rate diagnostics** reads the configured rate and, on Windows, the active keyboard USB endpoint interval.
 To measure host polls on the wire, import a raw USB 2.0 protocol analyzer capture into the test.
 **Updates** shows the installed keyboard firmware and opens the manufacturer's updater.
 The web edition checks the currently hosted build.
-The Windows edition checks the installed launcher on disk.
+The Windows edition compares the running launcher with the file on disk.
+Open **Windows downloads on GitHub** and sign in with the account that has access to the private repository to see published Windows builds.
 
 ## Running from source
 

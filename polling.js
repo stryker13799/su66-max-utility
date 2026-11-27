@@ -73,18 +73,20 @@ export function renderPollingDiagnostic(host) {
     status.textContent = "";
     try {
       const result = await api("polling_check");
-      const rate = Number.parseInt(hwRateNames[result.rate], 10);
-      setting.textContent = Number.isFinite(rate) ? rate.toLocaleString() + " Hz" : "Unknown";
+      const rate = hwRatesHz[result.rate];
+      setting.textContent = hwRateNames[result.rate] || "Unknown";
       const ep = result.endpoint;
       if (ep?.pipes?.length) {
         const intervals = new Set(ep.pipes.map(p => p.intervalUs));
         const format = us => us + " µs · " + Math.round(1e6 / us).toLocaleString() + " Hz";
         interval.textContent = intervals.size === 1 ? format(ep.pipes[0].intervalUs) :
           ep.pipes.map(p => "IN " + p.endpoint + ": " + format(p.intervalUs)).join(" / ");
-        status.textContent = ep.speed + " USB · Device " + ep.address + " · Keyboard IN " +
-          ep.pipes.map(p => p.endpoint).join(", ") + ". Read from the active endpoint descriptors.";
+        const matches = intervals.size === 1 && Math.round(1e6 / ep.pipes[0].intervalUs) === rate;
+        const summary = matches ? "The USB interval matches the configured rate." : "The keyboard reports these intervals for its USB endpoints.";
+        status.textContent = summary + " " + ep.speed + " USB · Device " + ep.address + " · Keyboard IN " +
+          ep.pipes.map(p => p.endpoint).join(", ") + ".";
       } else {
-        interval.textContent = "Unavailable";
+        interval.textContent = window.browserUSB ? "Available in the Windows launcher" : "Unavailable";
         status.textContent = ep?.reason || "Open the Windows utility to read the keyboard’s USB endpoint interval.";
       }
     } catch (error) {
@@ -95,7 +97,7 @@ export function renderPollingDiagnostic(host) {
     }
   }
   const trace = hwCard(host, "Measure from a USB capture");
-  hwNode("p", trace, "Record one uninterrupted connection at a single polling rate with a USB 2.0 hardware analyzer. Import its .pcap file to measure host polls locally.", "hint");
+  hwNode("p", trace, "To measure actual host polls, import a .pcap from a USB 2.0 hardware analyzer. Record one uninterrupted connection at a single polling rate.", "hint");
   const file = hwNode("input", trace);
   file.type = "file";
   file.hidden = true;

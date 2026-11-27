@@ -4,6 +4,11 @@
   const body = document.body;
   const small = matchMedia("(max-width: 960px)");
   const touch = matchMedia("(pointer: coarse), (max-width: 650px)");
+  const compactTools = matchMedia("(max-width: 650px)");
+  const selectionTools = document.querySelector(".selection");
+  const sizeSelectionTools = () => { selectionTools.open = !compactTools.matches; };
+  sizeSelectionTools();
+  compactTools.addEventListener("change", sizeSelectionTools);
   const nav = document.querySelector("nav[aria-label='Keyboard configuration']");
   const menuButton = node("expandNav");
   const sidebar = node("sidebar");
@@ -42,7 +47,8 @@
       button.setAttribute("aria-pressed", String(button.dataset.space === space));
       button.disabled = !board;
     }
-    const multiple = ["quick", "tuning", "rt", "remap", "switches"].includes(active) || (active === "lighting" && area === 0);
+    const multiple = bulkTab();
+    body.dataset.lightingScope = lightingPaint ? "individual" : "effects";
     document.querySelector(".selection").hidden = !board || !multiple;
     node("profileSlots").hidden = !board || active !== "profiles";
     node("stage").hidden = ["profiles", "macros", "gamepad", "device", "polling", "updates", "interface"].includes(active) || (active === "lighting" && area === 1);
@@ -51,7 +57,8 @@
     document.querySelector(".toolbar .profile").hidden = settings;
     if (!multiple || !touch.matches) node("touchSelect").setAttribute("aria-pressed", "false");
     const additive = node("touchSelect").getAttribute("aria-pressed") === "true";
-    node("stageLabel").textContent = multiple && touch.matches
+    selectionTools.querySelector("summary").textContent = additive ? "Multi-select on" : "Selection tools";
+    node("stageLabel").textContent = active === "lighting" && !lightingPaint ? "Key backlight" : multiple && touch.matches
       ? (additive ? "Tap keys to add or remove them" : "Tap a key to edit it")
       : multiple ? "Drag to select keys"
       : (active === "tester" ? "Select a key to track its travel" : "Choose a key to edit its assignment");
@@ -80,7 +87,9 @@
     const active = shortcuts[board?.profile] || [];
     node("profileShortcut").hidden = !board;
     node("shortcutCaption").textContent = active[0] || "Shortcuts";
-    node("profileShortcut").title = active.length ? "Edit profile shortcuts (" + active.join(" / ") + ")" : "Edit profile shortcuts";
+    const shortcutName = active.length ? "Edit profile shortcuts (" + active.join(" / ") + ")" : "Edit profile shortcuts";
+    node("profileShortcut").title = shortcutName;
+    node("profileShortcut").setAttribute("aria-label", node("shortcutCaption").textContent + ", edit profile shortcuts");
     const slots = node("profileSlots");
     const profileState = JSON.stringify([board?.profile, board?.count, board?.names, shortcuts]);
     if (profileState === renderedProfiles) return;
@@ -143,6 +152,7 @@
   node("touchSelect").onclick = () => {
     const control = node("touchSelect");
     control.setAttribute("aria-pressed", String(control.getAttribute("aria-pressed") !== "true"));
+    if (control.getAttribute("aria-pressed") === "true" && node("stage").dataset.boardSize === "fit") node("quickBoardSize").click();
     updateNavigation();
     highlight();
   };

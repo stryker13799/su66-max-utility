@@ -7,7 +7,9 @@ let pendingRate = null;
 let quickState = null;
 let brightnessPreview = null;
 let hardwareEdits = new Map();
-const hwRateNames = ["8000 Hz", "4000 Hz", "2000 Hz", "1000 Hz", "500 Hz", "250 Hz", "125 Hz"];
+let clearingOverrideZone = "";
+const hwRatesHz = [8000, 4000, 2000, 1000, 500, 250, 125];
+const hwRateNames = hwRatesHz.map(hz => hz.toLocaleString() + " Hz");
 const hwSleepMinutes = [0, 1, 2, 3, 5, 10, 15, 20, 25, 30, 45, 60, 120];
 const hwHex = (v) => Array.from(v, (x) => x.toString(16).padStart(2, "0")).join("");
 
@@ -295,7 +297,8 @@ function hwPresets(values) {
   return Object.entries(values).map(([hex, name]) => {
     const raw = Uint8Array.from(hex.match(/../g), (v) => parseInt(v, 16));
     const word = (i) => raw[i] + 256 * raw[i + 1];
-    return [hex, name + " · " + (word(2) / 1000).toFixed(2) + " mm"];
+    const [label] = name.split(" / ");
+    return [hex, label + " · " + (word(2) / 1000).toFixed(2) + " mm"];
   });
 }
 async function hardwareFrame(result) {
@@ -324,7 +327,6 @@ async function hardwareFrame(result) {
     );
   }
   if (result.output[0]) {
-    receivedRgbFrame();
     const gain = dimmer(0);
     for (const cap of document.querySelectorAll(".key")) {
       const pos = cap.dataset.pos;
@@ -333,26 +335,22 @@ async function hardwareFrame(result) {
       if (cap.style.getPropertyValue("--key-rgb") === rgb) continue;
       cap.style.setProperty("--key-rgb", rgb);
     }
+    receivedRgbFrame(0,result.keys);
   }
   if (result.output[1]) {
     const gain = dimmer(1),
       bar = $("hwStrip");
     result.strip = result.strip.map((rgb) => dim(rgb, gain));
-    if (bar)
-      Array.from(bar.children).forEach((pixel, i) => {
-        if (pixel.dataset.rgb !== result.strip[i]) {
-          pixel.style.backgroundColor = result.strip[i];
-          pixel.dataset.rgb = result.strip[i];
-        }
-      });
+    if (bar) renderStripColors(bar,result.strip);
+    receivedRgbFrame(1,result.strip);
   }
   return result;
 }
 async function hardwareCommit() {
   let applied = 0;
-  for (const [id, commit] of hardwareEdits) {
+  for (const [id, edit] of hardwareEdits) {
     try {
-      await commit();
+      await edit.commit();
     } catch (error) {
       throw Error((applied ? applied + " setting groups verified. " : "") + error.message);
     }
@@ -374,7 +372,8 @@ async function writePollingRate(state, value) {
 }
 function checkPollingRate(rate) {
   if (pendingRate === null) return;
-  notice(rate === pendingRate ? "Polling rate verified after USB reconnect" : "USB reconnected at a different polling rate.");
+  const reported = hwRateNames[rate] || "polling rate code " + rate;
+  notice("Connected keyboard reports " + reported + ". Requested " + hwRateNames[pendingRate] + ".");
   pendingRate = null;
 }
 async function loadQuickHardware() {
@@ -401,10 +400,14 @@ async function loadQuickHardware() {
   const lighting = quickCard("Profile backlight", "Edit colors", () => openView("lighting", 0));
   const controls = hwNode("div", lighting, undefined, "quick-lights");
   const effects = Array.from({length:board.effects[0]}, (_, i) => [i, effectName(i, 0)]);
-  const effect = hwSelect(controls, "Lighting effect", "quickEffect", effects, state.base[1]);
-  const brightness = hwRange(controls, "Brightness", "quickBrightness", state.base[2]);
-  const speed = hwRange(controls, "Animation speed", "quickSpeed", state.base[3]);
-  const power = hwSelect(controls, "LED power", "quickPower", powerChoices(state.dual), state.base[0]);
+  const primary = hwNode("div", controls, undefined, "quick-light-primary");
+  primary.append(lighting.querySelector(".quick-card-head"));
+  const brightness = hwRange(primary, "Brightness", "quickBrightness", state.base[2]);
+  const options = hwNode("div", controls, undefined, "quick-light-options");
+  hwNode("h3", options, "Backlight options");
+  const speed = hwRange(options, "Animation speed", "quickSpeed", state.base[3]);
+  const effect = hwSelect(options, "Lighting effect", "quickEffect", effects, state.base[1]);
+  const power = hwSelect(options, "LED power", "quickPower", powerChoices(state.dual), state.base[0]);
   brightness.addEventListener("input", () => {
     brightnessPreview = +brightness.value === state.base[2] ? null : +brightness.value;
     updateRgbCaption();
@@ -419,7 +422,7 @@ async function loadQuickHardware() {
       scheduleSave();
     });
   }
-  const usb = quickCard("USB", "Test polling rate", () => openView("polling"));
+  const usb = quickCard("Global USB", "Check polling rate", () => openView("polling"));
   const choices = state.rates.map(id => [id, hwRateNames[id]]);
   if (!state.rates.includes(state.rate)) choices.push([state.rate, hwRateNames[state.rate] || "Current setting"]);
   const rate = hwSelect(usb, "Polling rate", "quickRate", choices, state.rate);
@@ -441,6 +444,14 @@ async function saveQuickLight() {
   brightnessPreview = null;
   updateRgbCaption();
 }
+function renderStripColors(strip, colors) {
+  Array.from(strip.children).forEach((pixel, i) => {
+    if (pixel.dataset.rgb !== colors[i]) {
+      pixel.style.backgroundColor = colors[i];
+      pixel.dataset.rgb = colors[i];
+    }
+  });
+}
 function hwStrip(parent) {
   const strip = hwNode("div", parent);
   strip.id = "hwStrip";
@@ -448,6 +459,10 @@ function hwStrip(parent) {
   strip.style.cssText =
     "display:grid;grid-template-columns:repeat(38,1fr);gap:1px;margin:8px 0;height:8px;border-radius:3px;overflow:hidden";
   for (let i = 0; i < 38; i++) hwNode("i", strip);
+  if (rgbFrames[1]) renderStripColors(strip,rgbFrames[1].colors);
+  hwButton(parent, "Pause preview", toggleRgbPreview).id = "stripPause";
+  hwNode("small", parent, "", "hint").id = "stripCaption";
+  updateRgbCaption();
 }
 function canLeaveSwitchCalibration() {
   const finish = $("hwCalibrate");
@@ -482,8 +497,8 @@ async function hardwareRender() {
       scheduleSave();
     }
   });
-  function addChange(id, changed, commit) {
-    if (changed) commits.set(id, commit);
+  function addChange(id, changed, describe, commit) {
+    if (changed) commits.set(id, {describe, commit});
     else commits.delete(id);
     updateDirty();
     scheduleSave();
@@ -506,21 +521,42 @@ async function hardwareRender() {
   }
   if (customPage) {
     const areaItems = Object.keys(board.effects).map((a) => [+a, a === "0" ? "Key backlight" : "Underglow"]);
+    const zoneName = area === 0 ? "Key backlight" : "Underglow";
+    const profileZone = () => profileLabel(board.profile) + " · " + zoneName + " · ";
     const zone = hwSelect(form, "Lighting zone", "area", areaItems, area);
     zone.parentElement.classList.add("rgb-zone");
+    const modes = hwNode("div", zone.parentElement, undefined, "lighting-modes");
+    modes.setAttribute("role", "group");
+    modes.setAttribute("aria-label", "Lighting controls");
+    for (const [paint, name] of [[false, "Effects"], [true, area === 0 ? "Per-key colors" : "Individual LEDs"]]) {
+      const button = hwButton(modes, name, () => {
+        if (lightingPaint === paint) return;
+        navigate(async () => {
+          lightingPaint = paint;
+          await read();
+          $("fields").querySelector(".lighting-modes [aria-pressed=true]")?.focus({preventScroll:true});
+        });
+      });
+      button.setAttribute("aria-pressed", String(paint === lightingPaint));
+    }
+    hwNode("p", zone.parentElement, "Effects and brightness follow this profile. Individual key and underglow colors are shared across profiles.", "hint rgb-scope-note");
     const colorCard = hwCard(form, "Effect color");
     colorCard.classList.add("rgb-color");
     const effectsCard = hwCard(form, "Lighting effect");
     const lightCard = hwCard(form, "Power and brightness");
     const paintCard = hwCard(form, area === 0 ? "Per-key color" : "Individual LED color");
-    hwNode("p", paintCard, "Individual LED colors apply across all onboard profiles.", "hint");
+    paintCard.id = "individualLighting";
+    for (const card of [colorCard, effectsCard, lightCard]) card.hidden = lightingPaint;
+    paintCard.hidden = !lightingPaint;
+    paintCard.classList.add("rgb-individual");
+
 
     zone.onchange = () => {
       const next = Number(zone.value);
       zone.value = area;
       navigate(async () => {
         area = next;
-        await hardwareRender();
+        await read();
       });
     };
     if (area === 1) hwStrip(zone.parentElement);
@@ -638,6 +674,7 @@ async function hardwareRender() {
       addChange(
         "base",
         desired.some((v, i) => v !== base[i]),
+        () => profileZone() + controls.filter((_,i) => desired[i] !== base[i]).map(recoveryField).join(", "),
         async () => {
           await api("hw_light_base", { original: base, values: desired });
           recordDelta(["lighting", String(area), "base"], base, desired);
@@ -654,7 +691,8 @@ async function hardwareRender() {
       if (picker.value === paletteColor(i)) paletteChanges.delete(i);
       else paletteChanges.set(i, picker.value);
       repaint();
-      addChange("palette", paletteChanges.size > 0, async () => {
+      addChange("palette", paletteChanges.size > 0,
+        () => profileZone() + Array.from(paletteChanges, ([idx,rgb]) => "Color " + (idx + 1) + " " + rgb).join(", "), async () => {
         for (const [idx, color] of paletteChanges) {
           await api("hw_light_palette", { slot: idx, color, original: state.palette });
           const previous = state.palette.slice();
@@ -685,7 +723,7 @@ async function hardwareRender() {
     correction.onchange = () => {
       const color = correction.value;
       correction.syncHex();
-      addChange("correction", color !== "#" + hwHex(state.correction), async () => {
+      addChange("correction", color !== "#" + hwHex(state.correction), () => profileZone() + recoveryField(correction), async () => {
         await api("hw_light_correction", { color, original: state.correction });
         const previous = state.correction;
         state.correction = color
@@ -749,7 +787,8 @@ async function hardwareRender() {
     function stagePaint() {
       const color = paintMode.value === "1" ? paint.value : null;
       paintHelp();
-      addChange("paint", paintMode.value !== "-1" && overrides().some((v) => v !== color), async () => {
+      addChange("paint", paintMode.value !== "-1" && overrides().some((v) => v !== color),
+        () => ["All profiles",zoneName,target,color || "Follow lighting effect"].join(" · "), async () => {
         if (area === 1) {
           await api("hw_led", { led: hardwareStripLed, color, original: state.custom });
           recordDelta(["lighting", "1", "custom", String(hardwareStripLed)], state.custom, color);
@@ -769,7 +808,13 @@ async function hardwareRender() {
       navigate(async () => {
         if (!window.confirm("Clear all custom colors in this zone and let its effect color every LED?"))
           return;
-        const count = await api("hw_light_clear", { confirmed: true });
+        let count;
+        clearingOverrideZone = zoneName;
+        try {
+          count = await api("hw_light_clear", { confirmed: true });
+        } finally {
+          clearingOverrideZone = "";
+        }
         await hardwareRender();
         notice(count + " custom color overrides cleared");
       }),
@@ -821,10 +866,10 @@ async function hardwareRender() {
       const hint = hwNode("p", section, description, "hint");
       hint.id = el.id + "-help";
       el.setAttribute("aria-describedby", hint.id);
-      if (name === "rate") hwButton(section, "Test polling rate", () => openView("polling"));
+      if (name === "rate") hwButton(section, "Check polling rate", () => openView("polling"));
       el.onchange = () => {
         const value = Number(el.type === "checkbox" ? el.checked : el.value);
-        addChange(name, value !== state[name], async () => {
+        addChange(name, value !== state[name], () => "Keyboard-wide · " + recoveryField(el), async () => {
           if (name === "rate") return writePollingRate(state, value);
           await api("hw_global", { name, value, original: state[name] });
           state[name] = value;
@@ -887,10 +932,15 @@ async function hardwareRender() {
       switchItems,
       mixed ? "mixed" : currentPresets[0],
     );
+    for (const option of switchSelect.options) {
+      const catalogName = state.presets[option.value];
+      if (catalogName) option.title = catalogName;
+    }
     switchSelect.disabled = !positions.length;
     switchSelect.onchange = () => {
       const value = switchSelect.value;
-      addChange("switch", value !== "mixed" && Object.values(state.switches).some((s) => s !== value), () =>
+      addChange("switch", value !== "mixed" && Object.values(state.switches).some((s) => s !== value),
+        () => profileLabel(board.profile) + " · " + recoveryField(switchSelect), () =>
         applySelected(state.switches, value, "hw_switch", "preset"),
       );
     };
