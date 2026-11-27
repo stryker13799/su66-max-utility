@@ -21,6 +21,7 @@ class RGBEditorTests(unittest.TestCase):
         state = {"base":[2,1,80,10,1,5], "rate":3, "rates":[3,0], "dual":True}
         writes = []
         frames = []
+        emit_frames = True
 
         def device(route):
             req = route.request.post_data_json
@@ -35,7 +36,7 @@ class RGBEditorTests(unittest.TestCase):
                 result = {f"{r}-{c}":"00"*23+"100e"+"00"*39 for r,c in data["positions"]}
             elif action == "telemetry":
                 frame = None
-                if data["frameZone"] == 0:
+                if data["frameZone"] == 0 and emit_frames:
                     color = ("#ffffff","#000000")[len(frames)%2]
                     frames.append(color)
                     frame = {"keys":{"2-2":color,"2-3":color},"strip":[],"output":{"0":[2,state["base"][2]]}}
@@ -60,7 +61,7 @@ class RGBEditorTests(unittest.TestCase):
             page.route("**/api", device)
             page.goto("http://" + server.host)
             expect(page.locator("#quickRate")).to_have_value("3")
-            page.wait_for_function("document.querySelector('.key').style.getPropertyValue('--key-rgb')")
+            expect(page.locator('.key[style*="--key-rgb"]').first).to_be_visible()
             cap = page.locator('.key[data-pos="2-3"]')
             colors = cap.evaluate("""async el => {
               const inks=new Set(), lights=new Set();
@@ -71,18 +72,31 @@ class RGBEditorTests(unittest.TestCase):
               return [inks.size,lights.size];
             }""")
             self.assertEqual(colors, [1,2])
+            emit_frames = False
+            expect(page.locator("#rgbCaption")).to_contain_text("Waiting for a new frame")
+            emit_frames = True
+            expect(page.locator("#rgbCaption")).to_contain_text("live backlight")
             page.get_by_role("button",name="Pause preview").click()
             held = cap.evaluate("e=>e.style.getPropertyValue('--key-rgb')")
             page.wait_for_timeout(120)
             self.assertEqual(cap.evaluate("e=>e.style.getPropertyValue('--key-rgb')"),held)
             page.get_by_role("button",name="Resume preview").click()
+            expect(page.locator(".quick-scope")).to_have_text(["W selected", "W selected"])
+            page.locator("#selectAll").click()
+            expect(page.locator(".quick-scope")).to_have_text(["2 keys selected", "2 keys selected"])
             page.locator("#clearSelection").click()
             expect(page.locator("#selected")).to_have_text("0 keys selected")
             page.locator("#quickEffect").select_option("4")
-            page.locator("#quickBrightness").fill("41")
+            preview = page.locator("#quickBrightness")
+            preview.evaluate("""slider => {
+                slider.value = 41;
+                slider.dispatchEvent(new Event("input", {bubbles:true}));
+            }""")
+            expect(page.locator("#rgbCaption")).to_contain_text("Brightness preview", timeout=1200)
+            preview.dispatch_event("change")
             page.locator("#quickSpeed").fill("35")
             page.locator("#quickRate").select_option("0")
-            expect(page.locator("#saveStatus")).to_have_text("On keyboard")
+            expect(page.locator("#saveStatus")).to_have_text("Saved to keyboard")
             self.assertEqual(state["base"],[2,4,41,35,1,5])
             self.assertEqual(state["rate"],0)
             self.assertIn("hw_light_base",writes)
@@ -91,6 +105,7 @@ class RGBEditorTests(unittest.TestCase):
             expect(page.locator("#quickBrightness")).to_have_value("41")
             expect(page.locator("#quickSpeed")).to_have_value("35")
             expect(page.locator("#quickRate")).to_have_value("0")
+            page.unroute_all(behavior="wait")
 
     def test_complete_hex_is_saved_once_after_correcting_an_incomplete_edit(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -179,6 +194,27 @@ class RGBEditorTests(unittest.TestCase):
             page.locator("#undo").click()
             expect(page.locator("#message")).to_contain_text("changed outside")
             self.assertEqual(palette[4], 99)
+
+            # A full gesture previews locally and commits the final color once.
+            plane = page.locator(".palette-plane")
+            plane.scroll_into_view_if_needed()
+            rect = plane.bounding_box()
+            before = len(writes)
+            page.mouse.move(rect["x"] + 20, rect["y"] + 20)
+            page.mouse.down()
+            page.mouse.move(rect["x"] + 60, rect["y"] + 35, steps=5)
+            page.wait_for_timeout(450)
+            self.assertEqual(len(writes), before)
+            preview = color.input_value().lower()
+            page.mouse.up()
+            expect(page.locator("#saveStatus")).to_have_attribute("data-state", "saved")
+            self.assertEqual(writes[before:], [preview])
+            self.assertEqual(bytes(palette[4:7]), bytes.fromhex(preview[1:])[::-1])
+            hue = page.get_by_role("slider", name="Palette hue")
+            hue.press("ArrowRight")
+            expect(page.locator("#saveStatus")).to_have_attribute("data-state", "saved")
+            self.assertEqual(len(writes), before + 2)
+            page.unroute_all(behavior="wait")
 
 
 if __name__ == "__main__":

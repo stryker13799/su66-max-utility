@@ -3,7 +3,7 @@
 import unittest
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 SOURCE = Path(__file__).resolve().parents[1]
 
@@ -34,6 +34,28 @@ class TravelTraceTests(unittest.TestCase):
                 return curves;
             }""")
             self.assertEqual(curves, 2)
+            page.evaluate("""() => {
+                travelMotion.reset();
+                const time = performance.now();
+                for (const [age, depth] of [[80, 900], [40, 1000], [0, 1200]]) {
+                    travelMotion.sample({time:time-age, depth, max:3600, pressed:true, label:"W"});
+                }
+            }""")
+            expect(page.locator("#signal")).to_have_text("Live")
+            expect(page.locator("#signal")).to_have_text("No recent sample", timeout=1800)
+            expect(page.locator("#travel")).to_have_text("--")
+            expect(page.locator("#motionContact")).to_be_empty()
+            # Purple trace pixels identify the curve independently of the gray axis.
+            colored = """() => {
+                const graph = document.getElementById("graph");
+                const pixels = graph.getContext("2d").getImageData(0,0,graph.width,graph.height).data;
+                return pixels.some((blue,i) => i % 4 === 2 && blue - pixels[i-2] > 25);
+            }"""
+            self.assertTrue(page.evaluate(colored))
+            page.wait_for_function("() => !(" + colored + ")()", timeout=5000)
+            page.evaluate('travelMotion.sample({depth:200, max:3600, label:"W"})')
+            expect(page.locator("#signal")).to_have_text("Live")
+            expect(page.locator("#travel")).to_have_text("0.200")
 
 
 if __name__ == "__main__":

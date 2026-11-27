@@ -217,17 +217,42 @@ function showAdvanced() {
     $("fields").textContent = "This key has a firmware-specific binding that this editor cannot modify.";
     return;
   }
-  editorSelect(
-    "Binding",
-    advancedModes.map((name, i) => [i, name]).filter(([i]) => i !== 7 || advancedSnapshot.rapidSwitch),
-    cfg.mode,
-    (value) => {
-      advancedBinding =
-        Number(value) === initialBinding.mode ? structuredClone(initialBinding) : newBinding(Number(value));
-      showAdvanced();
-      markEditorDirty(advancedBinding, initialBinding);
-    },
-  );
+  const modes = advancedModes.map((name, i) => [i, name]).filter(([i]) => i !== 7 || advancedSnapshot.rapidSwitch);
+  function chooseMode(mode) {
+    advancedBinding = mode === initialBinding.mode ? structuredClone(initialBinding) : newBinding(mode);
+    showAdvanced();
+    markEditorDirty(advancedBinding, initialBinding);
+    ($("edit-binding") || $("fields").querySelector(".binding-choice"))?.focus({preventScroll:true});
+  }
+  if (cfg.mode === 0) {
+    const descriptions = [
+      "", "Assign outputs to the press and release stages of one key.",
+      "Trigger three outputs at different depths.", "Give a tap and a hold different outputs.",
+      "Press once to hold an output and again to release it.", "Set separate press and release outputs.",
+      "Set which of two opposing keys takes priority.", "Give priority to the deeper of two keys.",
+    ];
+    const index = hwNode("div", $("fields"), undefined, "advanced-index");
+    const choices = hwNode("section", index);
+    hwHeading(choices, "Add a binding to " + label(key[2]));
+    for (const [mode, name] of modes.slice(1)) {
+      const button = hwButton(choices, name, () => chooseMode(mode));
+      button.className = "binding-choice";
+      hwNode("small", button, descriptions[mode]);
+    }
+    const configured = hwNode("section", index);
+    hwHeading(configured, "Configured keys");
+    for (const position of board.keys) {
+      const raw = advancedSnapshot.bindings[position[0] + "-" + position[1]];
+      const mode = raw && parseInt(raw.slice(0, 2), 16);
+      if (!mode) continue;
+      const button = hwButton(configured, label(position[2]), () => selectSet([position]));
+      button.className = "binding-choice";
+      hwNode("small", button, advancedModes[mode] || "Firmware binding");
+    }
+    if (!configured.querySelector("button")) hwNode("p", configured, "This profile has no advanced bindings.", "hint");
+    return;
+  }
+  editorSelect("Binding", modes, cfg.mode, (value) => chooseMode(Number(value)));
   const outputs = (titles) =>
     titles.forEach((title, i) => {
       editorSelect(title, outputChoices(cfg.codes[i], cfg.mode), cfg.codes[i] ?? "", (v) => {
@@ -374,7 +399,10 @@ async function advancedApply() {
   original = snapshot.bindings[key[0] + "-" + key[1]];
   initialBinding = decodeBinding(original);
   markEditorDirty(advancedBinding, initialBinding);
-  if (!changed()) notice("Advanced binding saved and verified");
+  if (!changed()) {
+    if (!advancedBinding.mode) showAdvanced();
+    notice("Advanced binding saved and verified");
+  }
 }
 
 const recordedUsages = new Map(
@@ -443,6 +471,7 @@ function showMacro() {
   const root = $("fields");
   root.replaceChildren();
   const cfg = macroRecord;
+  const settings = hwNode("div", root, undefined, "macro-settings");
   editorSelect(
     "Macro slot",
     Array.from({ length: macroSnapshot.count }, (_, i) => [i, "Macro " + (i + 1)]),
@@ -454,7 +483,7 @@ function showMacro() {
         await macroRender();
       });
       if (changed()) $("edit-macro-slot").value = selectedMacro;
-    },
+    }, settings,
   );
   editorSelect(
     "Playback",
@@ -465,16 +494,16 @@ function showMacro() {
       cfg.repeat = cfg.mode >= 4 ? 65535 : cfg.repeat === 65535 ? 1 : Math.max(cfg.repeat, 1);
       macroDirty();
       showMacro();
-    },
+      $("edit-playback").focus({preventScroll:true});
+    }, settings,
   );
   if (cfg.mode < 4)
     editorNumber("Repetitions", cfg.repeat || 1, 1, 9999, 1, (v) => {
       cfg.repeat = v;
       macroDirty();
-    });
-  const tools = document.createElement("div");
-  tools.className = "field";
-  root.append(tools);
+    }, settings);
+  hwNode("h3", root, "Sequence", "sequence-title");
+  const tools = hwNode("div", root, undefined, "macro-actions");
   editorButton(
     "Add step",
     () => {
@@ -585,9 +614,8 @@ function showMacro() {
     notice("Recording keystrokes…");
     record.disabled = true;
   }
-  const list = document.createElement("div");
-  list.style.cssText = "max-height:310px;overflow:auto";
-  root.append(list);
+  const list = hwNode("div", root, undefined, "macro-steps");
+  if (!cfg.events.length) hwNode("p", list, "No steps yet. Record keystrokes or add a step.", "macro-empty");
   const pages = Math.ceil(cfg.events.length / 12);
   macroPage = Math.max(0, Math.min(macroPage, pages - 1));
   if (pages > 1) {
@@ -618,7 +646,7 @@ function showMacro() {
     const i = 12 * macroPage + offset;
     const row = document.createElement("div");
     row.className = "macro-row";
-    row.style.cssText = "display:flex;align-items:center;gap:5px;margin:4px 0;flex-wrap:wrap";
+
     const index = document.createElement("small");
     index.textContent = String(i + 1);
     row.append(index);
@@ -688,7 +716,8 @@ function showMacro() {
   });
   const hint = document.createElement("p");
   hint.className = "hint";
-  hint.textContent = "Assign Macro " + (selectedMacro + 1) + " to a physical key or Fn layer in Remap.";
+  hint.textContent = "Assign Macro " + (selectedMacro + 1) + " to a key or Fn layer. ";
+  hwButton(hint, "Open Remap", () => openView("remap"));
   root.append(hint);
 }
 async function macroRender() {

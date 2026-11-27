@@ -1,0 +1,116 @@
+#profileSlots {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0 24px;
+}
+.profile-slots-heading, .profile-settings h2, #fields .sequence-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -.015em;
+}
+.profile-slots-heading { grid-column: 1 / -1; }
+#profileSlots button {
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  min-height: 72px;
+  gap: 3px 12px;
+  padding: 12px 15px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+#profileSlots button[aria-pressed=true] { border-color: var(--accent); background: var(--panel); }
+#profileSlots button:hover { background: var(--raised); }
+#profileSlots .slot-index {
+  grid-area: 1 / 1 / 3 / 2;
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  font: 13px/1 ui-monospace, Consolas, monospace;
+}
+#profileSlots [aria-pressed=true] .slot-index { border-color: transparent; color: #242118; background: var(--accent); }
+#profileSlots strong { grid-column: 2; grid-row: 1 / 3; font-size: 14px; }
+#profileSlots button:has(kbd) strong { grid-row: 1; }
+#profileSlots kbd { grid-area: 2 / 2; justify-self: start; color: var(--muted); font: 12px/1.4 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+#profileSlots span:not(.slot-index) { grid-area: 1 / 3 / 3 / 4; }
+body[data-view=profiles] .editor { max-width: none; padding: 0; background: transparent; }
+.profile-settings, #fields .profile-files {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.profile-settings { display: grid; grid-template-columns: minmax(190px, .85fr) minmax(0, 1.4fr); }
+.profile-identity, .profile-light { min-width: 0; padding: 18px 20px; }
+.profile-identity { border-right: 1px solid var(--line); }
+.profile-settings .field { justify-content: flex-start; flex-wrap: wrap; margin: 8px 0; }
+.profile-settings .field label, .macro-settings label { display: block; width: 100%; color: var(--muted); font-size: 13px; }
+#profileName { width: 100%; }
+.profile-light .hint { margin: 9px 0; max-width: 65ch; }
+.profile-light .field label { width: auto; margin-right: 3px; }
+.profile-file-formats .vendor-profiles { margin: 0; border-top: 0; }
+.profile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.rainbow-option::before, .rainbow-color::-webkit-color-swatch {
+  background: linear-gradient(115deg,#dd577a,#eda748,#76bb6c,#489ccc,#9574e6);
+}
+.rainbow-option::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.rainbow-color::-moz-color-swatch { background: linear-gradient(115deg,#dd577a,#eda748,#76bb6c,#489ccc,#9574e6); }
+#fields .profile-files { margin: 12px 0 0; }
+#fields .profile-files summary { padding: 15px 20px; color: var(--ink); font-size: 15px; font-weight: 600; }
+.profile-files[open] summary { border-bottom: 1px solid var(--line); }
+.profile-file-formats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.profile-file-formats section { padding: 18px 20px; min-width: 0; }
+.profile-file-formats section + section { border-left: 1px solid var(--line); }
+.profile-file-formats h3 { margin: 0 0 7px; font-size: 15px; }
+.profile-file-formats p { margin: 6px 0 12px; }
+.profile-file-formats p:empty, .vendor-receipt:empty { display: none; }
+.vendor-receipt, .vendor-profiles > a { display: block; margin-top: 12px; }
+.macro-settings { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(145px, 2fr) auto; gap: 14px; max-width: 700px; }
+.macro-settings .field { display: block; margin: 0; }
+.macro-settings label { margin-bottom: 6px; }
+.macro-settings select { width: 100%; max-width: 100%; }
+#fields .sequence-title { margin-top: 22px; }
+.macro-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+.macro-steps { max-height: 310px; overflow: auto; margin: 10px 0; }
+.macro-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.macro-row small { min-width: 2ch; color: var(--muted); font-variant-numeric: tabular-nums; }
+.macro-empty { padding: 14px 0; border-block: 1px solid var(--line); font-size: 14px; }
+.advanced-index { display: grid; grid-template-columns: 1.35fr 1fr; gap: 24px; }
+.advanced-index h3 { margin: 0 0 10px; font-size: 16px; }
+#fields .binding-choice {
+  display: grid;
+  width: 100%;
+  justify-items: start;
+  gap: 3px;
+  padding: 9px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+#fields .binding-choice:hover { background: var(--raised); }
+.binding-choice::after { content: "›"; grid-column: 2; grid-row: 1 / 3; align-self: center; justify-self: end; margin-right: 6px; color: var(--muted); font-size: 17px; }
+.binding-choice small { grid-row: 2; font-size: 12px; color: var(--muted); font-weight: 400; }
+body[data-view=advanced] #fields > .field { max-width: 560px; }
+@media (max-width: 700px) {
+  .profile-settings, .profile-file-formats, .advanced-index { grid-template-columns: minmax(0,1fr); }
+  .profile-identity { border-right: 0; border-bottom: 1px solid var(--line); }
+  .profile-file-formats section + section { border-left: 0; border-top: 1px solid var(--line); }
+  .macro-settings { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 500px) {
+  #profileSlots button { grid-template-columns: 24px minmax(0,1fr); padding: 10px; gap: 4px 7px; }
+  #profileSlots .slot-index { grid-row: 1; width: 24px; height: 24px; font-size: 11px; }
+  #profileSlots strong { grid-row: 1; font-size: 13px; }
+  #profileSlots kbd { grid-column: 1 / -1; }
+  #profileSlots span:not(.slot-index) { grid-area: 2 / 2; justify-self: end; font-size: 10px; }
+  #profileSlots [aria-pressed=true] kbd { max-width: calc(100% - 32px); }
+  .profile-identity, .profile-light, .profile-file-formats section { padding: 14px; }
+  .macro-settings { grid-template-columns: minmax(0,1fr); }
+}

@@ -41,5 +41,5 @@ window.browserUSB = (() => {
       worker.postMessage({id,action,data});
     });
   }
-  return {request,pair};
+  return {request,pair,supported};
 })();

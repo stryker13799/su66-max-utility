@@ -1,6 +1,7 @@
 # SU66 Max Utility
 
 Configure an Everglide SU66 Max over USB with the Windows launcher or the browser edition.
+[Open the web app](https://su66-max-utility.vercel.app).
 Quick Settings opens with the keyboard's live RGB output.
 Change the key backlight effect, brightness, animation speed and USB polling rate directly on this screen.
 The colored caps follow the keyboard's LEDs, and Input Tester shows physical presses.
@@ -99,4 +100,8 @@ The code selects USB VID `1CA6`, PID `3009`, vendor usage `FFB0:0001` and confir
 Run `python -m unittest discover -v` from this directory for the device protocol tests.
 For the Chrome regressions, install the Python `playwright` package and desktop Chrome, then run `python -m unittest discover -s tests -v`.
 These tests cover per-key values, cleared selections, first-time pairing, live travel and RGB Undo.
-Run `node --test tests/browser-usb.test.cjs` for the browser disconnect and recovery regression.
+Run `node --test tests/*.cjs` for browser disconnect recovery and USB capture parsing.
+
+## Photo credit
+
+The connection screen uses Keebforce’s [SU66 Max product photograph](https://keebforce.com/keebforce-everglide-su66-max/).

@@ -46,13 +46,14 @@ function hwColor(parent, name, id, hex) {
   text.maxLength = 7;
   text.value = picker.value.toUpperCase();
   picker.syncHex = () => {
-    text.value = picker.value.toUpperCase();
+    text.value = picker.rainbowSlot && picker.value === "#000000" ? "Rainbow" : picker.value.toUpperCase();
     text.setCustomValidity("");
   };
   picker.addEventListener("input", picker.syncHex);
   function acceptHex() {
+    if (picker.rainbowSlot && text.value.toLowerCase() === "rainbow") text.value = "Rainbow";
     if (!text.validity.valid) return false;
-    const color = "#" + text.value.replace(/^#/, "").toLowerCase();
+    const color = text.value === "Rainbow" ? "#000000" : "#" + text.value.replace(/^#/, "").toLowerCase();
     if (picker.value !== color) {
       picker.value = color;
       picker.dispatchEvent(new Event("change", { bubbles: true }));
@@ -65,7 +66,7 @@ function hwColor(parent, name, id, hex) {
   });
   text.addEventListener("change", () => {
     if (!acceptHex()) {
-      text.setCustomValidity("Enter six hexadecimal digits, such as #28A0FA.");
+      text.setCustomValidity(picker.rainbowSlot ? "Enter Rainbow or six hexadecimal digits, such as #28A0FA." : "Enter six hexadecimal digits, such as #28A0FA.");
       text.reportValidity();
       return;
     }
@@ -79,6 +80,109 @@ function hwColor(parent, name, id, hex) {
   });
   return picker;
 }
+function effectName(index) {
+  return "Effect " + (index + 1);
+}
+function rainbowOption(picker) {
+  const button = hwButton(picker.parentElement, "Rainbow", () => {
+    picker.value = "#000000";
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  button.className = "rainbow-option";
+  const text = $(picker.id + "Hex");
+  const hexPattern = text.pattern;
+  text.addEventListener("focus", () => { if (text.value === "Rainbow") text.select(); });
+  return (slot) => {
+    if (picker.rainbowSlot !== (slot === 0)) {
+      picker.rainbowSlot = slot === 0;
+      text.pattern = picker.rainbowSlot ? hexPattern + "|Rainbow" : hexPattern;
+      picker.syncHex();
+    }
+    const active = picker.rainbowSlot && picker.value === "#000000";
+    button.hidden = slot !== 0;
+    button.setAttribute("aria-pressed", String(active));
+    picker.classList.toggle("rainbow-color", active);
+  };
+}
+function hwPalettePlane(picker, swatches) {
+  const editor = document.createElement("div");
+  editor.className = "palette-editor";
+  swatches.before(editor);
+  const plane = hwNode("div", editor, undefined, "palette-plane");
+  plane.setAttribute("aria-hidden", "true");
+  hwNode("i", plane);
+  const hue = hwNode("input", editor);
+  hue.type = "range";
+  hue.max = "359";
+  hue.value = "0";
+  hue.className = "palette-hue";
+  hue.setAttribute("aria-label", "Palette hue");
+  let saturation = 0, value = 0, activePointer = null;
+  let original = picker.value;
+  function draw() {
+    plane.style.setProperty("--hue", hue.value);
+    plane.style.setProperty("--saturation", saturation * 100 + "%");
+    plane.style.setProperty("--value-y", (1 - value) * 100 + "%");
+    hue.setAttribute("aria-valuetext", hue.value + " degrees");
+  }
+  function sync() {
+    original = picker.value;
+    const [r, g, b] = original.slice(1).match(/../g).map(x => parseInt(x, 16) / 255);
+    const low = Math.min(r, g, b);
+    value = Math.max(r, g, b);
+    const delta = value - low;
+    saturation = value ? delta / value : 0;
+    if (delta) {
+      const sector = value === r ? (g-b)/delta : value === g ? 2+(b-r)/delta : 4+(r-g)/delta;
+      hue.value = Math.round((sector * 60 + 360) % 360) % 360;
+    }
+    draw();
+  }
+  function preview() {
+    const channel = (n) => {
+      const k = (n + Number(hue.value) / 60) % 6;
+      return Math.round(255 * value * (1 - saturation * Math.max(0, Math.min(k, 4-k, 1))));
+    };
+    picker.value = "#" + hwHex([channel(5), channel(3), channel(1)]);
+    picker.syncHex();
+    draw();
+  }
+  function commit() {
+    if (picker.value !== original) picker.dispatchEvent(new Event("change", {bubbles:true}));
+  }
+  function move(event) {
+    if (event.pointerId !== activePointer) return;
+    const bounds = plane.getBoundingClientRect();
+    saturation = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+    value = 1 - Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
+    preview();
+  }
+  plane.onpointerdown = (event) => {
+    if (!event.isPrimary || event.button !== 0 || activePointer !== null) return;
+    activePointer = event.pointerId;
+    plane.setPointerCapture(activePointer);
+    move(event);
+  };
+  plane.onpointermove = move;
+  plane.onpointerup = (event) => {
+    if (event.pointerId !== activePointer) return;
+    move(event);
+    activePointer = null;
+    commit();
+  };
+  plane.onlostpointercapture = () => {
+    if (activePointer === null) return;
+    activePointer = null;
+    picker.value = original;
+    picker.syncHex();
+    sync();
+  };
+  hue.oninput = preview;
+  hue.onchange = commit;
+  picker.addEventListener("change", sync);
+  sync();
+  return sync;
+}
 function hwRange(parent, name, id, initial) {
   const row = hwNode("div", parent, undefined, "field");
   hwNode("label", row, name).htmlFor = id;
@@ -90,7 +194,12 @@ function hwRange(parent, name, id, initial) {
   slider.value = initial;
   const output = hwNode("output", row, initial + "%");
   output.setAttribute("for", id);
-  slider.addEventListener("input", () => (output.textContent = slider.value + "%"));
+  const update = () => {
+    output.textContent = slider.value + "%";
+    slider.style.setProperty("--fill", output.textContent);
+  };
+  slider.addEventListener("input", update);
+  update();
   return slider;
 }
 function hwButton(parent, text, click) {
@@ -144,6 +253,7 @@ async function hardwareFrame(result) {
     );
   }
   if (result.output[0]) {
+    receivedRgbFrame();
     const gain = dimmer(0);
     for (const cap of document.querySelectorAll(".key")) {
       const pos = cap.dataset.pos;
@@ -199,6 +309,7 @@ function checkPollingRate(rate) {
 async function loadQuickHardware() {
   const host = $("quickHardware");
   brightnessPreview = null;
+  updateRgbCaption();
   quickState = null;
   host.replaceChildren();
   try {
@@ -209,14 +320,24 @@ async function loadQuickHardware() {
     return;
   }
   const state = quickState;
-  const lighting = hwCard(host, "Profile backlight");
+  function quickCard(title, action, open) {
+    const card = hwCard(host, title);
+    const header = hwNode("div", card, undefined, "quick-card-head");
+    header.append(card.querySelector("h3"));
+    hwButton(header, action, open);
+    return card;
+  }
+  const lighting = quickCard("Profile backlight", "Edit colors", () => openView("lighting", 0));
   const controls = hwNode("div", lighting, undefined, "quick-lights");
-  const effects = Array.from({length:board.effects[0]}, (_, i) => [i,"L" + (i + 1)]);
+  const effects = Array.from({length:board.effects[0]}, (_, i) => [i, effectName(i)]);
   const effect = hwSelect(controls, "Lighting effect", "quickEffect", effects, state.base[1]);
   const brightness = hwRange(controls, "Brightness", "quickBrightness", state.base[2]);
   const speed = hwRange(controls, "Animation speed", "quickSpeed", state.base[3]);
   const power = hwSelect(controls, "LED power", "quickPower", powerChoices(state.dual), state.base[0]);
-  brightness.addEventListener("input", () => { brightnessPreview = +brightness.value; });
+  brightness.addEventListener("input", () => {
+    brightnessPreview = +brightness.value === state.base[2] ? null : +brightness.value;
+    updateRgbCaption();
+  });
   for (const control of [effect, brightness, speed, power]) {
     control.addEventListener("change", () => {
       const desired = state.base.slice();
@@ -227,8 +348,7 @@ async function loadQuickHardware() {
       scheduleSave();
     });
   }
-  hwButton(lighting, "Edit colors", () => openView("lighting", 0));
-  const usb = hwCard(host, "USB");
+  const usb = quickCard("USB", "Test polling rate", () => openView("polling"));
   const choices = state.rates.map(id => [id, hwRateNames[id]]);
   if (!state.rates.includes(state.rate)) choices.push([state.rate, hwRateNames[state.rate] || "Current setting"]);
   const rate = hwSelect(usb, "Polling rate", "quickRate", choices, state.rate);
@@ -238,7 +358,7 @@ async function loadQuickHardware() {
     scheduleSave();
   };
   checkPollingRate(state.rate);
-  hwButton(usb, "Test polling rate", () => openView("polling"));
+
 }
 async function saveQuickLight() {
   if (!draft.quickLight) return;
@@ -248,6 +368,7 @@ async function saveQuickLight() {
   quickState.base = values;
   delete draft.quickLight;
   brightnessPreview = null;
+  updateRgbCaption();
 }
 function hwStrip(parent) {
   const strip = hwNode("div", parent);
@@ -276,7 +397,7 @@ async function hardwareRender() {
   if (generation !== hardwareView || tab !== page || !board) return;
   host.replaceChildren();
   const form = hwNode("form", host);
-  form.className = customPage ? "hw-layout" : "hw-layout " + (page === "device" ? "device-settings" : "switch-settings");
+  form.className = customPage ? "hw-layout rgb-workbench" : "hw-layout " + (page === "device" ? "device-settings" : "switch-settings");
   form.onsubmit = (event) => event.preventDefault();
   form.noValidate = false;
   const commits = (hardwareEdits = new Map());
@@ -313,13 +434,16 @@ async function hardwareRender() {
     }
   }
   if (customPage) {
+    const areaItems = Object.keys(board.effects).map((a) => [+a, a === "0" ? "Key backlight" : "Underglow"]);
+    const zone = hwSelect(form, "Lighting zone", "area", areaItems, area);
+    zone.parentElement.classList.add("rgb-zone");
+    const colorCard = hwCard(form, "Effect color");
+    colorCard.classList.add("rgb-color");
     const effectsCard = hwCard(form, "Lighting effect");
     const lightCard = hwCard(form, "Power and brightness");
-    const colorCard = hwCard(form, "Effect color");
     const paintCard = hwCard(form, area === 0 ? "Per-key color" : "Individual LED color");
     hwNode("p", paintCard, "Individual LED colors apply across all onboard profiles.", "hint");
-    const areaItems = Object.keys(board.effects).map((a) => [+a, a === "0" ? "Key backlight" : "Underglow"]);
-    const zone = hwSelect(effectsCard, "Lighting zone", "area", areaItems, area);
+
     zone.onchange = () => {
       const next = Number(zone.value);
       zone.value = area;
@@ -328,17 +452,20 @@ async function hardwareRender() {
         await hardwareRender();
       });
     };
-    if (area === 1) hwStrip(effectsCard);
+    if (area === 1) hwStrip(zone.parentElement);
     const base = state.base;
-    const modeItems = Array.from({ length: board.effects[area] }, (_, i) => [i, "L" + (i + 1)]);
+    const modeItems = Array.from({ length: board.effects[area] }, (_, i) => [i, effectName(i)]);
     const effect = hwSelect(effectsCard, "Effect", "effect", modeItems, base[1]);
-    effect.parentElement.classList.add("hw-native-choice");
-    const modes = hwNode("div", effectsCard, undefined, "hw-effect-grid");
-    modes.setAttribute("role", "group");
-    modes.setAttribute("aria-label", "Lighting effect");
-    for (const [value, title] of modeItems) {
-      const btn = hwButton(modes, title, () => selectValue(effect, value));
-      btn.dataset.mode = value;
+    const effectSteps = hwNode("div", effect.parentElement, undefined, "effect-steps");
+    effectSteps.append(effect);
+    for (const [step, label] of [[-1, "Previous effect"], [1, "Next effect"]]) {
+      const button = hwButton(effectSteps, "", () => {
+        const index = (effect.selectedIndex + step + modeItems.length) % modeItems.length;
+        selectValue(effect, modeItems[index][0]);
+      });
+      button.className = step < 0 ? "previous" : "next";
+      button.setAttribute("aria-label", label);
+      button.title = label;
     }
     const powerItems = powerChoices(state.dual);
     const bank = hwSelect(lightCard, "LED power", "hwPower", powerItems, base[0]);
@@ -396,14 +523,15 @@ async function hardwareRender() {
       btn.title = title;
     }
     const picker = hwColor(colorCard, "Active color", "hwPaletteColor", colorAt(+slot.value));
+    const syncRainbow = rainbowOption(picker);
+    const syncPlane = hwPalettePlane(picker, colors);
     const controls = [bank, effect, brightness, speed, direction, slot];
     function selectValue(input, value) {
       input.value = value;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }
     function repaint() {
-      for (const btn of modes.children)
-        btn.setAttribute("aria-pressed", String(btn.dataset.mode === effect.value));
+
       for (const btn of switches.children)
         btn.setAttribute("aria-pressed", String(Boolean(Number(bank.value) & Number(btn.dataset.bit))));
       for (const btn of colors.children) {
@@ -415,8 +543,12 @@ async function hardwareRender() {
           rainbow ? "linear-gradient(110deg,#da4e70,#ffa636,#55bf85,#507dec,#b26be6)" : hex,
         );
         btn.setAttribute("aria-pressed", String(btn.value === slot.value));
-        btn.title = rainbow ? "Rainbow" : "Color " + (i + 1) + " · " + hex.toUpperCase();
+        btn.title = "Color " + (i + 1) + " · " + (rainbow ? "Rainbow" : hex.toUpperCase());
+        btn.setAttribute("aria-label", btn.title);
       }
+      syncRainbow(+slot.value);
+      picker.labels[0].textContent = "Color " + (+slot.value + 1) +
+        (slot.value === "0" && colorAt(0) === "#000000" ? " · Rainbow" : "");
       visibility.textContent =
         Number(bank.value) === 0
           ? "LED power is off. Enable a bank to see this zone."
@@ -439,6 +571,7 @@ async function hardwareRender() {
         picker.dataset.slot = slot.value;
         picker.value = colorAt(+slot.value);
         picker.syncHex();
+        syncPlane();
       }
       repaint();
       addChange(
@@ -482,7 +615,7 @@ async function hardwareRender() {
     hwNode(
       "p",
       colorCard,
-      "Choose a swatch to use it immediately. Edit its color with the picker or hex field.",
+      "Selecting a swatch applies it to this effect.",
       "hint",
     );
     const advancedColor = hwNode("details", colorCard);
@@ -612,13 +745,24 @@ async function hardwareRender() {
     for (const [name, [title, items, description]] of Object.entries(choices)) {
       if (!items.some(([v]) => v === state[name])) items.push([state[name], "Current value (" + state[name] + ")"]);
       const section = hwNode("div", form, undefined, "hw-card hw-wide device-setting");
-      const el = hwSelect(section, title, "hw-" + name, items, state[name]);
+      let el;
+      if (name === "shake" && [0, 1].includes(state[name])) {
+        const row = hwNode("div", section, undefined, "field");
+        hwNode("label", row, title).htmlFor = "hw-shake";
+        el = hwNode("input", row);
+        el.id = "hw-shake";
+        el.type = "checkbox";
+        el.setAttribute("role", "switch");
+        el.checked = Boolean(state[name]);
+      } else {
+        el = hwSelect(section, title, "hw-" + name, items, state[name]);
+      }
       const hint = hwNode("p", section, description, "hint");
       hint.id = el.id + "-help";
       el.setAttribute("aria-describedby", hint.id);
       if (name === "rate") hwButton(section, "Test polling rate", () => openView("polling"));
       el.onchange = () => {
-        const value = Number(el.value);
+        const value = Number(el.type === "checkbox" ? el.checked : el.value);
         addChange(name, value !== state[name], async () => {
           if (name === "rate") return writePollingRate(state, value);
           await api("hw_global", { name, value, original: state[name] });

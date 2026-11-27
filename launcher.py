@@ -15,6 +15,9 @@ from studio import Studio
 ROOT = Path(__file__).resolve().parent
 ASSETS = {"/": ("index.html", "text/html"), "/studio.css": ("studio.css", "text/css")}
 ASSETS["/motion.css"] = ("motion.css", "text/css")
+ASSETS["/editor.css"] = ("editor.css", "text/css")
+ASSETS["/profile.css"] = ("profile.css", "text/css")
+ASSETS["/su66-max.webp"] = ("su66-max.webp", "image/webp")
 for script in (
     "studio",
     "motion",

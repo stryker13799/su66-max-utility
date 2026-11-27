@@ -23,19 +23,18 @@ function appendVendorProfiles(parent) {
   const box = document.createElement("section");
   box.className = "vendor-profiles";
   const heading = document.createElement("h3");
-  heading.textContent = "SparkLink profiles";
+  heading.textContent = "SparkLink files and share codes";
   const details = document.createElement("p");
   details.className = "hint";
   details.textContent =
     "Files include Windows and Mac Fn layers. Reading both temporarily switches the keyboard OS layout, then restores it.";
   const buttons = document.createElement("div");
-  buttons.className = "field";
-  buttons.style.flexWrap = "wrap";
+  buttons.className = "profile-actions";
   const status = document.createElement("p");
   status.className = "hint";
   status.setAttribute("role", "status");
   const receipt = document.createElement("div");
-  receipt.className = "field";
+  receipt.className = "vendor-receipt";
   const device = board,
     slot = board.profile;
   const active = () => box.isConnected && board === device && board.profile === slot;
@@ -81,7 +80,11 @@ function appendVendorProfiles(parent) {
     const backupButton = document.createElement("button");
     backupButton.type = "button";
     backupButton.textContent = "Download pre-import backup";
-    backupButton.onclick = () => downloadPrevious().catch(() => note("Backup download failed. Try again."));
+    backupButton.onclick = () => downloadPrevious().catch(() => {
+      const message = "Backup download failed. Try again.";
+      backupButton.closest(".vendor-profiles").querySelector("[role=status]").textContent = message;
+      notice(message);
+    });
     receipt.replaceChildren(backupButton);
     await downloadPrevious();
     note("Applying settings and checking both OS layouts…");
@@ -99,16 +102,12 @@ function appendVendorProfiles(parent) {
     if (!active()) return;
     undoLog.length = 0;
     redoLog.length = 0;
-    if (doc.config?.configName) {
-      board.names[slot] = doc.config.configName;
-      if ($("profileName")) $("profileName").value = board.names[slot];
-      if ($("profile")?.options[slot]) $("profile").options[slot].textContent = profileLabel(slot);
-    }
-    const shortcuts = await api("shortcuts");
-    if (!active()) return;
-    board.shortcutKeys = shortcuts;
-    showShortcuts();
-    note("SparkLink profile imported and verified");
+    await refreshImportedProfile();
+    if (board.profile !== slot) return;
+    const refreshed = $("profileFiles").querySelector(".vendor-profiles");
+    refreshed.querySelector(".vendor-receipt").append(backupButton);
+    refreshed.querySelector("[role=status]").textContent = "SparkLink profile imported and verified";
+    notice("SparkLink profile imported and verified");
   }
   command("Export SparkLink file", async () => {
     note("Reading Windows and Mac profile settings…");
@@ -182,6 +181,11 @@ function appendVendorProfiles(parent) {
     note("Shared profile retrieved.");
     await restore(doc);
   });
-  box.append(heading, details, buttons, picker, status, receipt);
+  const cloud = document.createElement("a");
+  cloud.textContent = "Open SparkLink cloud library";
+  cloud.href = "https://hub.xsyd.top/";
+  cloud.target = "_blank";
+  cloud.rel = "noopener noreferrer";
+  box.append(heading, details, buttons, picker, status, receipt, cloud);
   parent.append(box);
 }

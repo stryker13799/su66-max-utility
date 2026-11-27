@@ -2,7 +2,7 @@ param([string]$Python = "python", [string]$Destination = (Join-Path $PSScriptRoo
 $ErrorActionPreference = "Stop"
 $assets = @()
 foreach ($asset in (Get-ChildItem -LiteralPath $PSScriptRoot -File)) {
-    if ($asset.Extension -in ".html", ".css", ".js", ".json", ".txt" -and $asset.Name -ne "requirements.txt") {
+    if ($asset.Extension -in ".html", ".css", ".js", ".json", ".txt", ".webp" -and $asset.Name -ne "requirements.txt") {
         $assets += "--add-data", "$($asset.FullName);."
     }
 }

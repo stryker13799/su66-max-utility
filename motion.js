@@ -162,7 +162,7 @@
     ctx.fillText(millimeters(range), x + 10, y + 44);
   }
 
-  function drawTrace() {
+  function drawTrace(now) {
     const ctx = canvasContext(trace);
     if (!ctx) return;
     const w = trace.clientWidth,
@@ -173,8 +173,8 @@
     ctx.moveTo(0, h - 1);
     ctx.lineTo(w, h - 1);
     ctx.stroke();
-    if (!samples.length || !current.max) return;
-    const xAt = (stamp) => w * (1 - (current.time - stamp) / 4000);
+    if (!samples.length || !current.max || now - current.time >= 4000) return;
+    const xAt = (stamp) => w * (1 - (now - stamp) / 4000);
     const yAt = (v) => 2 + (h - 4) * (1 - clamp(v / current.max));
     ctx.beginPath();
     let lastX = xAt(samples[0].time),
@@ -203,7 +203,7 @@
     frame = 0;
     displayed = interpolate(now);
     drawSwitch();
-    drawTrace();
+    drawTrace(now);
     if (current && now < startTime + duration && startDepth !== current.depth) queue();
   }
   function queue() {
@@ -213,7 +213,29 @@
     const el = byId(id);
     if (el.textContent !== value) el.textContent = value;
   }
+  let ageTimer = 0;
+  function checkAge() {
+    ageTimer = 0;
+    if (!current) return;
+    const now = performance.now();
+    const age = now - current.time;
+    if (age < 750) {
+      ageTimer = setTimeout(checkAge, 750 - age);
+      return;
+    }
+    setText("signal", "No recent sample");
+    byId("signal").classList.remove("on");
+    byId("signal").dataset.stale = "";
+    setText("travel", "--");
+    setText("motionContact", "");
+    delete byId("motionContact").dataset.pressed;
+    if (!document.hidden) drawTrace(now);
+    if (age < 4000) ageTimer = setTimeout(checkAge, 125);
+  }
   function reset() {
+    clearTimeout(ageTimer);
+    ageTimer = 0;
+    delete byId("signal").dataset.stale;
     samples = [];
     current = null;
     displayed = startDepth = duration = 0;
@@ -248,6 +270,8 @@
     while (samples.length > 1 && samples[1].time < time - 4000) samples.shift();
     setText("travel", (depth / 1000).toFixed(3));
     setText("graphKey", label || "Selected key");
+    if (!ageTimer) ageTimer = setTimeout(checkAge, 750);
+    delete byId("signal").dataset.stale;
     setText("signal", "Live");
     byId("signal").classList.add("on");
     const thresholdLabel = preview ? "Actuation preview " : "Actuation ";

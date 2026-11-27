@@ -36,6 +36,7 @@
     const settings = Boolean(nav.querySelector("[data-settings] [data-tab='" + active + "']"));
     const space = settings ? "settings" : "keyboard";
     lastView[space] = active;
+    node("workspaceName").textContent = settings ? "Settings" : "Keyboard";
     for (const group of nav.querySelectorAll(".nav-group")) group.hidden = group.hasAttribute("data-settings") !== settings;
     for (const button of workspaceButtons) {
       button.setAttribute("aria-pressed", String(button.dataset.space === space));
@@ -53,16 +54,28 @@
     node("stageLabel").textContent = multiple && touch.matches
       ? (additive ? "Tap keys to add or remove them" : "Tap a key to edit it")
       : multiple ? "Drag to select keys"
-      : (active === "tester" ? "Press a key to see its travel" : "Choose a key to edit its assignment");
+      : (active === "tester" ? "Select a key to track its travel" : "Choose a key to edit its assignment");
   }
 
+  let renderedProfiles;
   window.refreshShell = () => {
     updateNavigation();
     const offline = !board && node("status").textContent === "Keyboard offline";
     body.dataset.connection = board ? "online" : offline ? "offline" : "connecting";
     nav.querySelector('[data-tab="gamepad"]').hidden = !board?.gamepad;
     node("offlinePanel").hidden = !offline;
-    if (offline) node("offlineReason").textContent = node("keyboard").textContent.trim();
+    node("retryConnection").hidden = window.browserUSB?.supported === false;
+    node("connectInstructions").hidden = window.browserUSB?.supported === false;
+    if (offline) {
+      const message = node("keyboard").textContent.trim();
+      node("offlineReason").hidden = [
+        "Waiting for the SU66 Max. Connect it with a USB data cable.",
+        "Choose your SU66 Max to allow USB access on this computer.",
+      ].includes(message) && !node("retryConnection").disabled;
+      if (node("offlineReason").textContent !== message) node("offlineReason").textContent = message;
+      body.classList.remove("menu-open");
+      node("menuShade").hidden = true;
+    }
     if (board) node("slotNumber").textContent = String(board.profile + 1).padStart(2, "0");
     else node("slotNumber").textContent = "·";
     const shortcuts = board?.shortcuts || {};
@@ -71,17 +84,34 @@
     node("profileShortcut").textContent = active[0] || "";
     node("profileShortcut").title = active.join(" / ");
     const slots = node("profileSlots");
+    const profileState = JSON.stringify([board?.profile, board?.count, board?.names, shortcuts]);
+    if (profileState === renderedProfiles) return;
+    renderedProfiles = profileState;
+    const focusedSlot = [...slots.querySelectorAll("button")].indexOf(document.activeElement);
     slots.replaceChildren();
+    if (board) {
+      const heading = document.createElement("h2");
+      heading.className = "profile-slots-heading";
+      heading.textContent = "Onboard profiles";
+      slots.append(heading);
+    }
     for (let slot = 0; slot < (board?.count || 0); slot++) {
       const button = document.createElement("button");
       const selected = slot === board.profile;
       button.type = "button";
       button.setAttribute("aria-pressed", String(selected));
       const name = document.createElement("strong");
-      name.textContent = profileLabel(slot);
-      const chord = document.createElement("small");
-      chord.textContent = (shortcuts[slot] || []).join(" / ");
-      button.append(name, chord);
+      name.textContent = profileLabel(slot).replace(/^\d+ · /, "");
+      const index = document.createElement("span");
+      index.className = "slot-index";
+      index.setAttribute("aria-hidden", "true");
+      index.textContent = String(slot + 1).padStart(2, "0");
+      button.append(index, name);
+      if (shortcuts[slot]?.length) {
+        const chord = document.createElement("kbd");
+        chord.textContent = shortcuts[slot].join(" / ");
+        button.append(chord);
+      }
       if (selected) {
         const mark = document.createElement("span");
         mark.textContent = "Active";
@@ -95,6 +125,7 @@
       };
       slots.append(button);
     }
+    if (focusedSlot >= 0) slots.querySelectorAll("button")[focusedSlot]?.focus({preventScroll:true});
     const list = node("profileShortcuts");
     list.replaceChildren();
     Object.entries(shortcuts).forEach(([slot, mapped]) => {
@@ -119,6 +150,7 @@
     if (button.disabled) return;
     const label = button.textContent;
     button.disabled = true;
+    node("offlineReason").hidden = false;
     try {
       if (window.browserUSB) {
         button.textContent = "Choosing keyboard…";
@@ -191,6 +223,7 @@
   };
   const help = node("helpDialog");
   node("railHelp").onclick = () => help.showModal();
+  node("offlineHelp").onclick = () => help.showModal();
   node("closeHelp").onclick = () => help.close();
   help.addEventListener("click", (e) => {
     if (e.target !== help) return;

@@ -213,6 +213,7 @@ function showShortcuts() {
   }
   window.refreshShell?.();
 }
+let savedFeedbackTimer;
 function syncControls() {
   const state = !board
     ? "offline"
@@ -231,13 +232,14 @@ function syncControls() {
       saving: "Saving…",
       error: "Couldn’t save",
       pending: "Editing",
-      saved: tab === "interface" ? "Browser preferences" : ["updates", "polling"].includes(tab) ? "USB connected" : "On keyboard",
+      saved: savedFeedbackTimer ? "Saved to keyboard" : "Connected",
     }[state];
     if (status.textContent !== text) status.textContent = text;
     status.title = saveError || text;
   }
   $("apply").disabled = busy || !board || !changed() || !editorValid();
   $("profile").disabled = busy || !board;
+  for (const slot of $("profileSlots").querySelectorAll("button")) slot.setAttribute("aria-disabled", String(busy || !board));
   $("chooseKey").disabled = busy || !board;
   $("fields").inert = busy || !board;
   $("quickHardware").inert = busy || !board;
@@ -286,6 +288,7 @@ function offline(message) {
   quickState = null;
   brightnessPreview = null;
   rgbPaused = false;
+  rgbFrameTime = null;
   $("quickHardware").hidden = true;
   clearTimeout(saveTimer);
   saveError = "";
@@ -492,10 +495,12 @@ function highlight() {
     b.tabIndex = b.dataset.pos === posId(key) ? 0 : -1;
     b.classList.remove("pressed");
     const mapped = layerMap[b.dataset.pos];
+    const remapped = tab === "remap" && mapped && mapped[0] !== mapped[1];
+    b.classList.toggle("remapped", Boolean(remapped));
     if (tab === "remap" && mapped) {
       b.textContent = mapped[0] === 1 ? "·" : label(mapped[0]);
       const assignment = mapped[0] === 1 ? "transparent" : label(mapped[0]);
-      b.title = b.dataset.legend + " mapped to " + assignment;
+      b.title = b.dataset.legend + " mapped to " + assignment + (remapped ? " (factory: " + label(mapped[1]) + ")" : "");
       b.setAttribute("aria-label", b.title);
     } else {
       b.textContent = b.dataset.legend;
@@ -510,8 +515,33 @@ function highlight() {
 const tuningViews = new Set(["quick", "rt", "tuning"]);
 let keyMapRecords = null;
 let rgbPaused = false;
+let rgbFrameTime = null, rgbFreshnessTimer = 0;
+function updateRgbCaption() {
+  const caption = $("rgbCaption");
+  let text;
+  if (rgbPaused) text = "Preview paused. Keyboard lighting continues.";
+  else if (tab === "quick" && brightnessPreview !== null) text = "Brightness preview · " + brightnessPreview + "%";
+  else if (rgbFrameTime === null) text = "Waiting for keyboard lighting.";
+  else if (performance.now() - rgbFrameTime >= 750) text = "Last received lighting. Waiting for a new frame.";
+  else text = "Colors show the keyboard’s live backlight.";
+  if (caption.textContent !== text) caption.textContent = text;
+}
+function checkRgbFrameAge() {
+  rgbFreshnessTimer = 0;
+  updateRgbCaption();
+  if (rgbFrameTime === null) return;
+  const remaining = 750 - (performance.now() - rgbFrameTime);
+  if (remaining > 0) rgbFreshnessTimer = setTimeout(checkRgbFrameAge, Math.ceil(remaining));
+}
+function receivedRgbFrame() {
+  const wasStale = rgbFrameTime === null || performance.now() - rgbFrameTime >= 750;
+  rgbFrameTime = performance.now();
+  if (wasStale) updateRgbCaption();
+  if (!rgbFreshnessTimer) rgbFreshnessTimer = setTimeout(checkRgbFrameAge, 750);
+}
 $("pauseRgb").onclick = () => {
   rgbPaused = !rgbPaused;
+  if (!rgbPaused) rgbFrameTime = null;
   drawKeyMap();
 };
 function readPreference(key, choices) {
@@ -559,7 +589,7 @@ function drawKeyMap() {
   const visible = tuning && metric !== "rgb";
   $("pauseRgb").hidden = !tuning || metric !== "rgb" || !board;
   $("rgbCaption").hidden = $("pauseRgb").hidden;
-  $("rgbCaption").textContent = rgbPaused ? "Preview paused. Keyboard lighting continues." : "Colors show the keyboard’s live backlight.";
+  updateRgbCaption();
   $("pauseRgb").textContent = rgbPaused ? "Resume preview" : "Pause preview";
   $("pauseRgb").title = "Pause or resume the on-screen backlight preview";
   const paired = metric === "rapid";
@@ -674,6 +704,7 @@ async function read({ reuseMap = false } = {}) {
     const current = await api("layer", { withSystem: true });
     layerMap = current.mapping;
     remapSystem = current.system;
+    $("remapBank").textContent = remapSystem === 1 ? "macOS keymap" : "Windows keymap";
   }
   highlight();
   document
@@ -698,10 +729,14 @@ async function read({ reuseMap = false } = {}) {
   if (tab === "profiles") return profilesPanel();
   if (tab === "tester") {
     readTravelSettings(await api("read", { target: "tuning" }));
+    const heading = document.createElement("h2");
+    heading.textContent = "Pressed keys";
+    $("fields").append(heading);
     const live = document.createElement("output");
     live.id = "pressedKeys";
+    live.textContent = "Waiting for keyboard scan…";
     $("fields").append(live);
-    hint("Press keys to see which ones are down. Select a key on the layout to follow its travel.");
+    hint("Hold a combination to see every key the keyboard registers.");
     return;
   }
   if (tab === "gamepad") {
@@ -914,6 +949,7 @@ function render() {
           const h = document.createElement("h2");
           h.textContent = heading;
           section.append(h);
+          hwNode("span", h, $("selected").textContent, "quick-scope");
           return section;
         };
       const activation = card("Actuation Point"),
@@ -1081,11 +1117,22 @@ function downloadProfile(backup, suffix = "") {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 2000);
 }
+async function refreshImportedProfile() {
+  board = await api("connect");
+  showShortcuts();
+  for (const option of $("profile").options) option.textContent = profileLabel(+option.value);
+  await read();
+  $("profileFiles").open = true;
+}
 let profileLighting;
 async function profilesPanel() {
   $("fields").replaceChildren();
   const [row, text] = field("Profile name"),
     name = document.createElement("input");
+  const settings = hwNode("section", $("fields"), undefined, "profile-settings");
+  const identity = hwNode("div", settings, undefined, "profile-identity");
+  hwNode("h2", identity, "Active profile");
+  identity.append(row);
   name.id = "profileName";
   text.htmlFor = name.id;
   name.value = board.names[board.profile] || "";
@@ -1103,23 +1150,35 @@ async function profilesPanel() {
     if (event.key === "Enter") name.blur();
   };
   profileLighting = await api("hw_light", {area:0, positions:[]});
-  const section = hwCard($("fields"), "Profile lighting");
+  const section = hwNode("div", settings, undefined, "profile-light");
+  hwNode("h2", section, "Profile lighting");
+  hwNode("p", section, effectName(profileLighting.base[1]) + " · " + profileLighting.base[2] + "% brightness", "hint");
   const slot = profileLighting.base[5];
   const stored = () => "#" + hwHex(profileLighting.palette.slice(slot * 4, slot * 4 + 3).reverse());
   const picker = hwColor(section, "Effect palette color " + (slot + 1), "profileColor", stored());
+  const syncRainbow = rainbowOption(picker);
+  syncRainbow(slot);
   const hex = $("profileColorHex");
   hex.addEventListener("input", () => update("incompleteColor", !hex.validity.valid, false));
   picker.onchange = () => {
     picker.syncHex();
+    syncRainbow(slot);
     delete draft.incompleteColor;
     update("color", picker.value, stored());
   };
-  hwNode("p", section, "The profile stores the effect and palette for each lighting zone. Individual key and strip LED overrides are shared across profiles.", "hint");
-  hwButton(section, "Edit effects and per-key colors", () => openView("lighting", 0));
-  if (board.effects[1]) hwButton(section, "Edit underglow", () => openView("lighting", 1));
-  hwHeading($("fields"), "Back up this profile");
-  hint("Includes lighting, the current keymap, Hall-effect settings, advanced keys and macros. SparkLink files include both OS keymaps.");
-  actionButton("Export profile", () =>
+  hwNode("p", section, "Switching profiles changes the effect and palette. Individual key and strip colors are shared.", "hint");
+  const lights = hwNode("div", section, undefined, "profile-actions");
+  hwButton(lights, "Edit effects and per-key colors", () => openView("lighting", 0));
+  if (board.effects[1]) hwButton(lights, "Edit underglow", () => openView("lighting", 1));
+  const files = hwNode("details", $("fields"), undefined, "profile-files");
+  files.id = "profileFiles";
+  hwNode("summary", files, "Backup and sharing");
+  const formats = hwNode("div", files, undefined, "profile-file-formats");
+  const utility = hwNode("section", formats);
+  hwHeading(utility, "Utility backup");
+  hwNode("p", utility, "Save lighting, the current OS keymap, switch settings, advanced keys and macros to a file.", "hint");
+  const actions = hwNode("div", utility, undefined, "profile-actions");
+  hwButton(actions, "Export profile", () =>
     navigate(async () => {
       notice("Reading settings from the keyboard…");
       downloadProfile(await api("profile_export"));
@@ -1130,8 +1189,11 @@ async function profilesPanel() {
   upload.type = "file";
   upload.accept = ".json,application/json";
   upload.hidden = true;
-  $("fields").append(upload);
-  actionButton("Import profile…", () => upload.click());
+  utility.append(upload);
+  hwButton(actions, "Import profile…", () => {
+    upload.value = "";
+    upload.click();
+  });
   upload.onchange = () =>
     navigate(async () => {
       const file = upload.files[0];
@@ -1160,20 +1222,24 @@ async function profilesPanel() {
         if (result.recovery) downloadProfile(result.recovery, "-recovery");
         throw Error(result.error);
       }
-      const latest = await api("connect");
-      board = latest;
-      showShortcuts();
-      for (const option of $("profile").options) option.textContent = profileLabel(+option.value);
-      await read();
+      await refreshImportedProfile();
       notice("Imported settings verified on keyboard");
     });
-  if (typeof appendVendorProfiles === "function") appendVendorProfiles($("fields"));
-  const cloud = document.createElement("a");
-  cloud.textContent = "Open SparkLink account and cloud library";
-  cloud.href = "https://hub.xsyd.top/";
-  cloud.target = "_blank";
-  cloud.rel = "noopener noreferrer";
-  $("fields").append(cloud);
+  if (typeof appendVendorProfiles === "function") appendVendorProfiles(formats);
+}
+function checkTesterScanAge(live) {
+  if (!live.isConnected || tab !== "tester") return;
+  const remaining = live.lastScanTime + 750 - performance.now();
+  if (remaining > 0) {
+    live.scanTimer = setTimeout(checkTesterScanAge, Math.ceil(remaining), live);
+    return;
+  }
+  live.scanTimer = 0;
+  for (const cap of $("keyboard").querySelectorAll(".key")) {
+    cap.classList.remove("pressed");
+    cap.title = cap.dataset.legend;
+  }
+  live.textContent = "No recent keyboard scan";
 }
 async function tick() {
   const version = context,
@@ -1200,7 +1266,7 @@ async function tick() {
     const travel = Boolean(travelSettings?.max) && visible(document.querySelector(".meter"));
     const keysVisible = visible($("keyboard"));
     const tester = tab === "tester" && (keysVisible || travel || visible($("pressedKeys")));
-    const wantsRGB = !tuningViews.has(tab) || (mapControl.value === "rgb" && !rgbPaused);
+    const wantsRGB = tab === "lighting" || (tuningViews.has(tab) && mapControl.value === "rgb" && !rgbPaused);
     const zone = visible($("hwStrip")) ? 1 : keysVisible && tab !== "tester" && wantsRGB ? 0 : null;
     const inputsVisible = travel || tester;
     if (!inputsVisible) interval = zone === null ? 100 : 1000 / 30;
@@ -1216,7 +1282,10 @@ async function tick() {
     });
     if (version !== context || !board || busy || document.hidden) return;
     if (depth !== null) reportTravel(depth, scan ? scan[posId(key)][1] : null);
-    if (scan && $("pressedKeys")) {
+    const live = scan && $("pressedKeys");
+    if (live) {
+      live.lastScanTime = performance.now();
+      if (!live.scanTimer) live.scanTimer = setTimeout(checkTesterScanAge, 750, live);
       const down = [];
       for (const cap of document.querySelectorAll(".key")) {
         const [travel, pressed] = scan[cap.dataset.pos];
@@ -1226,7 +1295,7 @@ async function tick() {
         if (pressed) down.push(cap.textContent);
       }
       const message = down.length ? "Pressed · " + down.join(" + ") : "All keys released";
-      if ($("pressedKeys").textContent !== message) $("pressedKeys").textContent = message;
+      if (live.textContent !== message) live.textContent = message;
     }
     if (frame) {
       lastFrame = start;
@@ -1309,8 +1378,14 @@ async function saveEdits() {
       if (done) await read();
       notice(done > 1 ? "Saved to " + done + " keys" : "Saved to keyboard");
     }
+    clearTimeout(savedFeedbackTimer);
+    savedFeedbackTimer = setTimeout(() => {
+      savedFeedbackTimer = 0;
+      syncControls();
+    }, 2400);
   } catch (error) {
     brightnessPreview = null;
+    updateRgbCaption();
     saveError = error.message;
     throw error;
   } finally {

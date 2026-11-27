@@ -8,6 +8,8 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23191a1b'/%3E%3Crect x='4' y='9' width='32' height='22' rx='3' fill='none' stroke='%23f1f2f4' stroke-width='2.5'/%3E%3Ctext x='20' y='26' text-anchor='middle' font-family='Arial' font-size='18' font-weight='bold' font-style='italic' fill='%23ffd457'%3ES%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="studio.css">
   <link rel="stylesheet" href="motion.css">
+  <link rel="stylesheet" href="editor.css">
+  <link rel="stylesheet" href="profile.css">
 </head>
 <body data-view="quick">
   <!-- Tabler Icons
@@ -90,11 +92,11 @@ SOFTWARE.
   <a class="skip" href="#workspace">Skip to keyboard settings</a>
   <div class="app">
     <aside class="sidebar" id="sidebar" aria-label="Configuration menu">
-      <div class="sidehead"><strong>SU66 Max Utility</strong>
+      <div class="sidehead"><strong id="workspaceName">Keyboard</strong>
         <button type="button" class="icon-button" id="collapseNav" aria-label="Collapse navigation" title="Collapse navigation"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-sidebar"></use></svg></button>
       </div>
       <div class="device-card">
-        <div class="device-art"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-keyboard"></use></svg></div>
+        <div class="device-art" aria-hidden="true"></div>
         <div><small>Everglide</small><strong>SU66 Max</strong></div>
       </div>
       <div class="workspace-picker" role="group" aria-label="Workspace">
@@ -160,16 +162,22 @@ SOFTWARE.
       </header>
 
       <section class="offline-panel" id="offlinePanel" aria-labelledby="offlineTitle" hidden>
-        <span class="offline-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="#i-keyboard"></use></svg></span>
-        <h1 id="offlineTitle">Connect your SU66 Max</h1>
-        <p id="offlineReason"></p>
-        <p>Plug the keyboard in with a USB data cable and close any other keyboard editors. The utility will reconnect automatically.</p>
-        <button id="retryConnection" type="button">Check connection</button>
-        <button id="offlineUpdates" type="button">Updates and firmware</button>
+        <div class="connect-device"><img src="su66-max.webp" width="1096" height="616" alt="Black Everglide SU66 Max on a desk"></div>
+        <div class="connect-controls">
+          <p class="maker">Everglide</p>
+          <h1 id="offlineTitle">Connect your SU66 Max</h1>
+          <p id="connectInstructions">Plug the keyboard in with a USB data cable and close any other keyboard editors. The utility will reconnect automatically.</p>
+          <button id="retryConnection" type="button">Check connection</button>
+          <p id="offlineReason" role="status"></p>
+        </div>
+        <div class="connect-support">
+          <button id="offlineHelp" type="button">Connection help</button>
+          <button id="offlineUpdates" type="button">Updates and firmware</button>
+        </div>
       </section>
       <section id="stage" aria-label="Physical keyboard layout">
         <div id="remapLayers" role="group" aria-label="Remap layer" hidden>
-          <span>Layer</span>
+          <span id="remapBank">Keymap</span>
           <button type="button" data-layer="0">Base</button>
           <button type="button" data-layer="1">Fn 1</button>
           <button type="button" data-layer="2">Fn 2</button>
@@ -203,7 +211,7 @@ SOFTWARE.
         </div>
       </div>
       <div id="selectionBox" aria-hidden="true" hidden></div>
-      <section id="quickHardware" aria-label="Profile lighting and USB settings" hidden></section>
+
       <div id="profileSlots" class="profile-slots" role="group" aria-label="Onboard profile slots" hidden></div>
       <div class="panels">
         <section class="panel editor" aria-labelledby="panelTitle">
@@ -222,6 +230,7 @@ SOFTWARE.
           <div class="graphfoot"><span>Last 4 seconds</span></div>
         </section>
       </div>
+      <section id="quickHardware" aria-label="Profile lighting and USB settings" hidden></section>
     </main>
   </div>
 
@@ -231,13 +240,13 @@ SOFTWARE.
   </dialog>
   <dialog id="helpDialog" aria-labelledby="helpTitle">
     <div class="panelhead"><h2 id="helpTitle">Using SU66 Max Utility</h2><button type="button" id="closeHelp" class="icon-button" aria-label="Close help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg></button></div>
+    <h3>USB connection</h3>
+    <p>Connect the SU66 Max with a USB data cable and keep the local utility launcher running. If the keyboard stops responding, close other keyboard configuration tools and reconnect the cable.</p>
     <h3>Select and edit keys</h3>
     <p>Click a key or drag a rectangle around several keys. Hold Ctrl or Shift to add to a group. On a distance map, double-click a key or choose Select matching to select every key with that value. With a keyboard, Tab to the map, move with the arrow keys and press Enter to select.</p>
     <h3>Onboard profiles</h3>
     <p>The profile picker switches the active slot on the keyboard. Its number also appears in the toolbar.</p>
     <dl id="profileShortcuts" hidden></dl>
-    <h3>USB connection</h3>
-    <p>Connect the SU66 Max with a USB data cable and keep the local utility launcher running. If the keyboard stops responding, close other keyboard configuration tools and reconnect the cable.</p>
   </dialog>
   <script src="motion.js"></script>
   <script src="studio.js"></script>
