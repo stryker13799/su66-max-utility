@@ -310,6 +310,7 @@ body.nav-collapsed .toolbar { justify-content: flex-start; }
 .value-map .key::after { position: static; content: attr(data-value); width: auto; height: auto; border: 0; border-radius: 0; color: #c6cafd; background: transparent; font: 12px/1.1 Consolas, monospace; }
 .value-map .key.selected { color: white; background: #393d55; border-color: #9fa8f4; box-shadow: inset 0 0 0 1px #9fa8f4; }
 .value-map .key:hover { background-color: #393b44; }
+.value-map .key[data-preview]::after { text-decoration: underline dotted; text-underline-offset: 2px; }
 .value-map .key:focus-visible { outline: 2px solid white; }
 .profile-icon { width: 33px; height: 33px; border: 1px solid var(--line); color: var(--muted); background: var(--raised); border-radius: 6px; font-size: 13px; }
 .toolbar { min-height: 58px; padding: 8px 12px; background: transparent; border-width: 0 0 1px; border-radius: 0; }

@@ -69,6 +69,7 @@ const usb = {
   },
   poll() { return queue.shift() || ""; },
   async read(timeout) {
+    if (!active?.opened) throw Error("Keyboard disconnected.");
     const ready = usb.poll();
     if (ready) return ready;
     return new Promise(resolve => {
@@ -78,7 +79,10 @@ const usb = {
   },
 };
 navigator.hid.addEventListener("disconnect", event => {
-  if (event.device === active) void usb.close_device();
+  if (event.device === active) {
+    void usb.close_device();
+    self.postMessage({event:"disconnected"});
+  }
 });
 let runtime;
 async function initialize() {

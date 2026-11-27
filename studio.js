@@ -432,7 +432,6 @@ $("chooseKey").onchange = (event) => {
   const picker = event.currentTarget;
   const cap = $("keyboard").querySelector('[data-pos="' + picker.value + '"]');
   if (cap) cap.click();
-  picker.value = "";
 };
 $("keyboard").addEventListener("keydown", (event) => {
   const cap = event.target.closest(".key");
@@ -485,6 +484,7 @@ function highlight() {
   });
   $("selected").textContent =
     selection.size === 1 ? physical() + " selected" : selection.size + " keys selected";
+  $("chooseKey").value = selection.size === 1 && $("touchSelect").getAttribute("aria-pressed") !== "true" ? posId(key) : "";
   drawKeyMap();
 }
 const tuningViews = new Set(["quick", "rt", "tuning"]);
@@ -525,12 +525,14 @@ function drawKeyMap() {
     const active = metric === "actuation" || rt;
     const savedActive = metric === "actuation" || p[4] !== 0;
     const savedOffset = metric === "actuation" ? (p[4] ? 9 : 5) : metric === "press" ? 11 : 13;
-    if (active !== savedActive || (active && depth !== u16(p,savedOffset))) preview = true;
+    const unsaved = active !== savedActive || (active && depth !== u16(p,savedOffset));
+    cap.toggleAttribute("data-preview", unsaved);
+    if (unsaved) preview = true;
     cap.dataset.value = active ? mm(depth) : "Off";
     cap.style.setProperty("--depth-fill", (active ? Math.min(100, 100 * depth / Math.max(1,u16(p,23))) : 0) + "%");
     const detail = "Actuation " + mm(actuation) + " mm" + (rt ? " · Re-press " + mm(press) + " mm · Release " + mm(release) + " mm" : " · Rapid Trigger off");
     cap.title = cap.dataset.legend + " · " + detail;
-    cap.setAttribute("aria-label", cap.dataset.legend + ", " + mapMetrics[metric] + " " + (active ? mm(depth) + " mm" : "off"));
+    cap.setAttribute("aria-label", cap.dataset.legend + ", " + mapMetrics[metric] + " " + (active ? mm(depth) + " mm" : "off") + (unsaved ? ", unsaved preview" : ""));
     if (pos === posId(key) && selection.has(pos)) selectedDetail = detail;
   }
   $("mapDetail").textContent = selection.size > 1 && selectedDetail ? physical() + " · " + selectedDetail : selectedDetail;
@@ -710,6 +712,7 @@ function numeric(name, id, initial, min, max, scale, unit) {
     else if (box.validity.valid) slider.value = box.value;
     if (value === null && initial === null && input.validity.valid) {
       delete draft[id];
+      drawKeyMap();
       syncControls();
     } else update(id, value, initial, false);
   };
@@ -1226,11 +1229,15 @@ $("selectWasd").onclick = () => selectSet(board.keys.filter((k) => [26, 4, 22, 7
 $("invertSelection").onclick = () => selectSet(board.keys.filter((k) => !selection.has(posId(k))));
 $("clearSelection").onclick = () => selectSet([]);
 $("reload").onclick = () => {
-  keyMapRecords = null;
+  const reload = () => {
+    keyMapRecords = null;
+    return read();
+  };
   if (saveError && changed()) {
-    if (window.confirm("Discard the failed edit and reload the keyboard settings?")) job(read);
-  } else navigate(read);
+    if (window.confirm("Discard the failed edit and reload the keyboard settings?")) job(reload);
+  } else navigate(reload);
 };
+if (window.browserUSB) window.browserUSB.ondisconnect = offline;
 window.addEventListener("DOMContentLoaded", async () => {
   await connect();
   tick();

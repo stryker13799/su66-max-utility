@@ -9,11 +9,12 @@ window.browserUSB = (() => {
     const devices = await navigator.hid.requestDevice({filters:[filter]});
     if (!devices.length) throw Error("No keyboard selected. Choose your SU66 Max to connect.");
   }
-  function failed() {
+  function failed(message) {
     worker?.terminate();
     worker = null;
-    for (const {reject} of pending.values()) reject(Error("The USB worker stopped. Choose the keyboard to reconnect."));
+    for (const {reject} of pending.values()) reject(Error(message));
     pending.clear();
+    window.browserUSB.ondisconnect?.(message);
   }
   async function request(action, data) {
     if (!supported) return {offline:true,error:"Use current desktop Chrome or Edge over HTTPS, or open the Windows launcher."};
@@ -22,9 +23,14 @@ window.browserUSB = (() => {
       if (!granted.some(d => d.vendorId === filter.vendorId && d.productId === filter.productId))
         return {offline:true,error:"Choose your SU66 Max to allow USB access on this computer."};
       worker = new Worker("./worker.js", {type:"module"});
-      worker.onerror = failed;
-      worker.onmessageerror = failed;
-      worker.onmessage = ({data: {id, reply}}) => {
+      const stopped = () => failed("The USB worker stopped. Choose the keyboard to reconnect.");
+      worker.onerror = stopped;
+      worker.onmessageerror = stopped;
+      worker.onmessage = ({data: {id, reply, event}}) => {
+        if (event === "disconnected") {
+          failed("Keyboard unplugged. Reconnect the SU66 Max with a USB data cable.");
+          return;
+        }
         pending.get(id)?.resolve(reply);
         pending.delete(id);
       };

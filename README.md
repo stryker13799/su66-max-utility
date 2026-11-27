@@ -75,3 +75,4 @@ The code selects USB VID `1CA6`, PID `3009`, vendor usage `FFB0:0001` and confir
 Run `python -m unittest discover -v` from this directory for the device protocol tests.
 For the Chrome regressions, install the Python `playwright` package and desktop Chrome, then run `python -m unittest discover -s tests -v`.
 These tests cover per-key values, cleared selections, first-time pairing, live travel and RGB Undo.
+Run `node --test tests/browser-usb.test.cjs` for the browser disconnect and recovery regression.

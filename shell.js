@@ -97,6 +97,7 @@
     const control = node("touchSelect");
     control.setAttribute("aria-pressed", String(control.getAttribute("aria-pressed") !== "true"));
     updateNavigation();
+    highlight();
   };
   node("retryConnection").onclick = async () => {
     const button = node("retryConnection");
