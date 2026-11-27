@@ -84,7 +84,7 @@ class KeyMapTests(unittest.TestCase):
             expect(tab).to_be_focused()
             expect(page.get_by_role("radio",name="Re-press + release")).to_be_checked()
             expect(w).to_have_attribute("data-secondary","0.425")
-            page.get_by_role("radio",name="Re-press").check()
+            page.get_by_role("radio",name="Re-press",exact=True).check()
             expect(w).to_have_attribute("data-value","0.325")
             expect(e).to_have_attribute("data-value","Off")
             page.get_by_role("radio",name="Release",exact=True).check()
