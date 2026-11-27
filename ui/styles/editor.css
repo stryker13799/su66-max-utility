@@ -34,7 +34,10 @@
   content: ""; display: inline-block; width: 6px; height: 6px;
   border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg);
 }
-#quickHardware { grid-template-columns: minmax(0,3fr) minmax(188px,1fr); margin: 12px 0; }
+#quickHardware { grid-template-columns: minmax(0,3fr) minmax(188px,1.15fr); margin: 12px 0; }
+@media (min-width: 761px) {
+  #quickHardware .hw-card:has(#quickRate) .quick-card-head { flex-wrap: wrap; gap: 6px 22px; }
+}
 body[data-view=quick] .panels .meter { order: 0; }
 .quick-card h2 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px 10px; }
 .quick-scope { color: var(--muted); font: 500 12px/1.4 "Segoe UI", sans-serif; letter-spacing: normal; }
@@ -71,6 +74,8 @@ body[data-view=quick] #motionSwitch { display: block; height: 90px; filter: gray
   grid-column: 1 / -1; flex-wrap: wrap; justify-content: flex-start;
   gap: 8px 12px; margin: 0; padding: 0 0 2px;
 }
+.rgb-workbench .rgb-zone .field:has(#brightness) { flex: 0 1 18rem; gap: 8px; margin: 0 0 0 auto; min-height: 44px; }
+.rgb-workbench #brightness { flex: 1; min-width: 4rem; }
 .rgb-workbench .rgb-scope-note { flex-basis: 100%; margin: 0; }
 .rgb-workbench #hwStrip { flex: 1 0 160px; }
 .rgb-workbench .rgb-color { grid-row: span 2; align-self: stretch; }
@@ -189,9 +194,10 @@ body[data-view=lighting][data-lighting-scope=effects] #stageLabel { border:0; pa
   #stage[data-board-size=fit] #stageLabel { display: none; }
   #stage #stageLabel:not(:empty) { flex-basis: 100%; border: 0; padding-left: 0; color: var(--muted); font-size: 12px; }
   #stage[data-board-size=fit] .board-scroll { cursor: zoom-in; }
-  #stage[data-board-size=fit] .key { height: clamp(18px,5cqw,26px); }
-  #stage[data-board-size=fit] .key:not(.selected) .key-legend:not(.short-legend) { visibility: hidden; }
-  #stage[data-board-size=fit] #keyboard .key-legend { padding: 1px 2px; font-size: clamp(10px,2.85cqw,12px); line-height: 1.1; }
+  #stage[data-board-size=fit] .key { height: clamp(18px,5cqw,26px); padding-inline: 0; }
+  #stage[data-board-size=fit] #keyboard .key-legend { --fit-font: clamp(10px,2.85cqw,12px); padding: 1px .5px; font-size: var(--fit-font); line-height: 1.1; text-overflow: clip; }
+  #stage[data-board-size=fit] #keyboard .key-legend[data-compact] { font-size: 0; }
+  #stage[data-board-size=fit] .key-legend[data-compact]::after { content: attr(data-compact); font-size: var(--fit-font); }
   #quickBoardSize { padding-inline: 10px; font-size: 13px; }
   #stage :is(#mobileMapMetric,#pauseRgb,#chooseKey,#quickBoardSize), #fields .field :is(input[type=range],input[type=number],select), #fields :is(#splitSensitivity,#hw-shake[type=checkbox]), .sidebar button, .connect-header button, #retryConnection, dialog :is(button,select) { min-height: 44px; min-width: 44px; }
   .section-top:has(.selection:not([hidden])) { display: block; position: relative; padding-bottom: 4px; margin-block: 8px 4px; }

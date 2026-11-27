@@ -515,6 +515,10 @@ async function job(task) {
     if (externalProfile && board) void job(followOnboardProfile);
   }
 }
+const overviewLegends = {
+  "Backspace": "⌫", "Tab": "⇥", "Caps": "⇪", "Enter": "↵", "L Shift": "⇧", "R Shift": "⇧",
+  "L Ctrl": "Ctrl", "L Alt": "Alt", "R Alt": "Alt", "Space L": "Sp L", "Space": "Sp", "Space R": "Sp R", "Fn 1": "Fn",
+};
 function layout() {
   keyMapRecords = null;
   const root = $("keyboard");
@@ -533,7 +537,7 @@ function layout() {
       const text = code === 44 ? { 4: "Space L", 6: "Space", 8: "Space R" }[col] || "Space" : label(code);
       const legend = document.createElement("span");
       legend.className = "key-legend";
-      if (text.length === 1) legend.classList.add("short-legend");
+      if (overviewLegends[text]) legend.dataset.compact = overviewLegends[text];
       legend.textContent = text;
       button.append(legend);
       button.title = text + " · row " + row + ", column " + col;

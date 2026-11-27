@@ -545,11 +545,13 @@ async function hardwareRender() {
       });
       button.setAttribute("aria-pressed", String(paint === lightingPaint));
     }
+    const brightness = hwRange(zone.parentElement, "Brightness", "brightness", state.base[2]);
+    brightness.parentElement.hidden = lightingPaint;
     hwNode("p", zone.parentElement, "Effects and brightness follow this profile. Individual key and underglow colors are shared across profiles.", "hint rgb-scope-note");
     const colorCard = hwCard(form, "Effect color");
     colorCard.classList.add("rgb-color");
     const effectsCard = hwCard(form, "Lighting effect");
-    const lightCard = hwCard(form, "Power and brightness");
+    const lightCard = hwCard(form, "LED banks");
     const paintCard = hwCard(form, area === 0 ? "Per-key color" : "Individual LED color");
     paintCard.id = "individualLighting";
     for (const card of [colorCard, effectsCard, lightCard]) card.hidden = lightingPaint;
@@ -597,7 +599,7 @@ async function hardwareRender() {
       linked.title = "Switch both banks together";
       linked.setAttribute("aria-pressed", String(hardwareBanksLinked));
     }
-    const brightness = hwRange(lightCard, "Brightness", "brightness", base[2]);
+
     const visibility = hwNode("p", lightCard, undefined, "hw-visibility");
     const speed = hwRange(effectsCard, "Animation speed", "speed", base[3]);
     const direction = hwSelect(
