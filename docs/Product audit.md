@@ -41,6 +41,18 @@ Firmware installation, account sync and EchoRGB still open the vendor tools.
 - A simulated OS switch after the alternate-bank mapping read stopped the import before it wrote an assignment.
   When the simulated keyboard changed OS at the instant of the HID write, SU66 Max Utility supplied both original keymaps and both were successfully restored.
 
+## Browser release verification
+
+- The static build opened all ten supported views in Chrome after granting access through the USB chooser on Windows.
+  The browser exported a native backup with all 66 keys and 16 macro slots and a SparkLink backup covering both OS banks.
+  The keyboard ended in its original OS layout.
+- Browser readback confirmed that a brightness change from 80% to 79% reached the device and that restoring it to 80% succeeded.
+  A second tab reported that the keyboard was in use, then connected after the first tab closed.
+- Short measurements in Chrome captured about 60 travel samples per second.
+  Live RGB added about 30 frames per second, while the actuation map requested zero RGB frames.
+- Twelve Python protocol tests and four Chrome regression tests passed.
+  Device pairing, selection-free refresh, focus after keyboard navigation, numeric previews, RGB Undo and travel rendering have regression coverage.
+
 ## Remaining work
 
 1. Run a full physical calibration, perform a scoped reset and restore, and cycle the polling rates through reconnect on a board available for that work.

@@ -1,6 +1,7 @@
 # SU66 Max feature coverage
 
 SU66 Max Utility configures the Everglide SU66 Max through its wired USB interface.
+The Windows launcher uses hidapi, and the HTTPS browser edition uses WebHID with the same configuration code running on the user's computer.
 This comparison uses the connected keyboard, SparkLink's deployed November 27, 2026 web driver and Wootility v5.4.3.
 
 ## What the keyboard reports
@@ -19,7 +20,7 @@ This comparison uses the connected keyboard, SparkLink's deployed November 27, 2
 
 | Area | What you can do |
 | --- | --- |
-| Selection | Select one key, a group, WASD or the whole board, then invert or clear the selection. |
+| Selection and key map | Select one key, a group, WASD or the whole board. Compare actuation, re-press and release distances directly on the keycaps or choose live RGB. |
 | Actuation Point | Set the fixed trigger depth and top/bottom dead zones for the selected keys. Fixed actuation and reset use one linked depth on this firmware. |
 | Rapid Trigger | Select continuous or interval triggering and set the initial actuation, upward release distance and downward re-press distance. |
 | Input Tester | Watch the selected keycap and spring move with the measured depth. The trace shows four seconds of travel, with gaps when sampling pauses. Pressed keys are highlighted on the map. |
