@@ -236,6 +236,7 @@ function syncControls() {
   $("profile").disabled = busy || !board;
   $("chooseKey").disabled = busy || !board;
   $("fields").inert = busy || !board;
+  $("quickHardware").inert = busy || !board;
   $("keyboard").inert = busy || !board;
   $("remapLayers").inert = busy || !board;
   $("mapTools").inert = busy || !board;
@@ -278,6 +279,10 @@ function reportTravel(depth, pressed) {
 }
 function offline(message) {
   keyMapRecords = null;
+  quickState = null;
+  brightnessPreview = null;
+  rgbPaused = false;
+  $("quickHardware").hidden = true;
   clearTimeout(saveTimer);
   saveError = "";
   board = null;
@@ -349,7 +354,7 @@ async function job(task) {
   if (busy) return;
   const focused = document.activeElement;
   const focusTab = tab;
-  const refocus = focused?.closest("#keyboard, #fields, #mapTools, #remapLayers");
+  const refocus = focused?.closest("#keyboard, #fields, #mapTools, #remapLayers, #quickHardware");
   const navTarget = focused?.closest("nav [data-tab]");
   busy = true;
   editDeltas = [];
@@ -497,6 +502,11 @@ function highlight() {
 }
 const tuningViews = new Set(["quick", "rt", "tuning"]);
 let keyMapRecords = null;
+let rgbPaused = false;
+$("pauseRgb").onclick = () => {
+  rgbPaused = !rgbPaused;
+  drawKeyMap();
+};
 const mapControl = $("mapTools").elements.namedItem("mapMetric");
 const mobileMap = $("mobileMapMetric");
 for (const radio of mapControl)
@@ -513,6 +523,11 @@ function drawKeyMap() {
   const metric = mapControl.value;
   mobileMap.value = metric;
   const visible = tuning && metric !== "rgb";
+  $("pauseRgb").hidden = !tuning || metric !== "rgb" || !board;
+  $("rgbCaption").hidden = $("pauseRgb").hidden;
+  $("rgbCaption").textContent = rgbPaused ? "Preview paused. Keyboard lighting continues." : "Colors show the keyboard’s live backlight.";
+  $("pauseRgb").textContent = rgbPaused ? "Resume preview" : "Pause preview";
+  $("pauseRgb").title = "Pause or resume the on-screen backlight preview";
   const paired = metric === "rapid";
   $("keyboard").classList.toggle("paired-map", visible && paired);
   $("matchKeys").hidden = !visible || !board;
@@ -637,6 +652,8 @@ async function read({ reuseMap = false } = {}) {
       : selection.size + " keys"
     : "";
   notice("Read from keyboard");
+  $("quickHardware").hidden = tab !== "quick";
+  if (tab === "quick" && (!reuseMap || !quickState)) await loadQuickHardware();
   if (tab === "remap") $("scope").textContent += remapSystem === 1 ? " · macOS" : " · Windows";
   if (tab === "advanced") return await advancedRender();
   if (tab === "macros") return await macroRender();
@@ -1132,7 +1149,7 @@ async function tick() {
     const travel = Boolean(travelSettings?.max) && visible(document.querySelector(".meter"));
     const keysVisible = visible($("keyboard"));
     const tester = tab === "tester" && (keysVisible || travel || visible($("pressedKeys")));
-    const wantsRGB = !tuningViews.has(tab) || mapControl.value === "rgb";
+    const wantsRGB = !tuningViews.has(tab) || (mapControl.value === "rgb" && !rgbPaused);
     const zone = visible($("hwStrip")) ? 1 : keysVisible && tab !== "tester" && wantsRGB ? 0 : null;
     const inputsVisible = travel || tester;
     if (!inputsVisible) interval = zone === null ? 100 : 1000 / 30;
@@ -1162,7 +1179,7 @@ async function tick() {
     }
     if (frame) {
       lastFrame = start;
-      await hardwareFrame(frame);
+      if (!(tuningViews.has(tab) && rgbPaused)) await hardwareFrame(frame);
     }
   } catch (e) {
     if (version === context || !board) notice(e.message);
@@ -1195,14 +1212,16 @@ async function saveEdits() {
       window.refreshShell?.();
       notice("Profile name saved");
     } else {
+      if (tab === "quick") await saveQuickLight();
       const target = tab === "remap" ? "remap" : "tuning";
-      const verified = await api("save_selection", {
+      const {quickRate, ...changes} = draft;
+      const verified = Object.keys(changes).length ? await api("save_selection", {
         target,
         system: remapSystem,
         returnVerified: true,
         originals: snapshots,
-        changes: { ...draft },
-      });
+        changes,
+      }) : {};
       for (const [pos, after] of Object.entries(verified)) {
         const before = bytes(snapshots[pos]);
         const kept = bytes(after);
@@ -1213,14 +1232,24 @@ async function saveEdits() {
         }
       }
       const done = Object.keys(verified).length;
+      if (done && tab === "quick") {
+        Object.assign(snapshots, verified);
+        if (keyMapRecords) Object.assign(keyMapRecords, verified);
+        for (const field of Object.keys(changes)) delete draft[field];
+      }
+      if (quickRate !== undefined) {
+        await writePollingRate(quickState, quickRate);
+        delete draft.quickRate;
+      }
       if (target === "remap") {
         board.shortcutKeys = await api("shortcuts");
         showShortcuts();
       }
-      await read();
+      if (done) await read();
       notice(done > 1 ? "Saved to " + done + " keys" : "Saved to keyboard");
     }
   } catch (error) {
+    brightnessPreview = null;
     saveError = error.message;
     throw error;
   } finally {

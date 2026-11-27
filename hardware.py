@@ -278,6 +278,13 @@ def presets(board):
 def dispatch(board, action, data):
     if action == "hw_frame":
         return frame(board)
+    if action == "hw_quick":
+        return {
+            "base": list(board.packet([5, 1, 0, 0])[4:10]),
+            "dual": board.packet([2, 10, 0])[3] == 1,
+            "rate": global_value(board, "rate"),
+            "rates": rates(board),
+        }
     if action.startswith("hw_light") or action == "hw_led":
         zone = light_area(board, data)
         dual = zone == 0 and board.packet([2, 10, 0])[3] == 1

@@ -4,6 +4,8 @@ let hardwareBanksLinked = false;
 let hardwareView = 0;
 let hardwareCalibrationTimer;
 let pendingRate = null;
+let quickState = null;
+let brightnessPreview = null;
 let hardwareEdits = new Map();
 const hwRateNames = ["8000 Hz", "4000 Hz", "2000 Hz", "1000 Hz", "500 Hz", "250 Hz", "125 Hz"];
 const hwSleepMinutes = [0, 1, 2, 3, 5, 10, 15, 20, 25, 30, 45, 60, 120];
@@ -86,6 +88,7 @@ function hwRange(parent, name, id, initial) {
   slider.id = id;
   slider.value = initial;
   const output = hwNode("output", row, initial + "%");
+  output.setAttribute("for", id);
   slider.addEventListener("input", () => (output.textContent = slider.value + "%"));
   return slider;
 }
@@ -94,6 +97,9 @@ function hwButton(parent, text, click) {
   button.type = "button";
   button.onclick = click;
   return button;
+}
+function powerChoices(dual) {
+  return dual ? [[0,"Off"],[1,"Lower LEDs"],[2,"Upper LEDs"],[3,"Both banks"]] : [[0,"Off"],[1,"On"]];
 }
 function hwHeading(parent, text) {
   const el = hwNode("h3", parent, text);
@@ -120,7 +126,8 @@ async function hardwareFrame(result) {
   // The firmware reports RGB before PWM. Apply the zone's measured master level for display.
   function dimmer(zone) {
     const [power, percent] = result.output[zone];
-    return power ? (percent / 100) ** (1 / 2.2) : 0;
+    const shown = zone === 0 && tab === "quick" ? brightnessPreview ?? percent : percent;
+    return power ? (shown / 100) ** (1 / 2.2) : 0;
   }
   function dim(hex, gain) {
     if (gain === 0) return "#000000";
@@ -135,10 +142,6 @@ async function hardwareFrame(result) {
       ])
     );
   }
-  function linear(channel) {
-    const value = channel / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  }
   if (result.output[0]) {
     const gain = dimmer(0);
     for (const cap of document.querySelectorAll(".key")) {
@@ -146,14 +149,7 @@ async function hardwareFrame(result) {
       if (!result.keys[pos]) continue;
       const rgb = (result.keys[pos] = dim(result.keys[pos], gain));
       if (cap.style.getPropertyValue("--key-rgb") === rgb) continue;
-      const n = parseInt(rgb.slice(1), 16);
-      const luminance =
-        0.2126 * linear(n >>> 16) + 0.7152 * linear((n >>> 8) & 255) + 0.0722 * linear(n & 255);
       cap.style.setProperty("--key-rgb", rgb);
-      cap.style.setProperty(
-        "--key-fg",
-        (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) ? "#000" : "#fff",
-      );
     }
   }
   if (result.output[1]) {
@@ -182,6 +178,73 @@ async function hardwareCommit() {
     applied++;
   }
   delete draft.hardware;
+}
+async function writePollingRate(state, value) {
+  pendingRate = value;
+  try {
+    await api("hw_global", {name:"rate", value, original:state.rate});
+    state.rate = value;
+    pendingRate = null;
+  } catch (error) {
+    if (board) pendingRate = null;
+    throw error;
+  }
+}
+function checkPollingRate(rate) {
+  if (pendingRate === null) return;
+  notice(rate === pendingRate ? "Polling rate verified after USB reconnect" : "USB reconnected at a different polling rate.");
+  pendingRate = null;
+}
+async function loadQuickHardware() {
+  const host = $("quickHardware");
+  brightnessPreview = null;
+  quickState = null;
+  host.replaceChildren();
+  try {
+    quickState = await api("hw_quick");
+  } catch (error) {
+    if (!board) throw error;
+    hwNode("p", host, "Could not read keyboard-wide settings. Reload to try again.", "hint");
+    return;
+  }
+  const state = quickState;
+  const lighting = hwCard(host, "Key backlight");
+  const controls = hwNode("div", lighting, undefined, "quick-lights");
+  const effects = Array.from({length:board.effects[0]}, (_, i) => [i,"L" + (i + 1)]);
+  const effect = hwSelect(controls, "Lighting effect", "quickEffect", effects, state.base[1]);
+  const brightness = hwRange(controls, "Brightness", "quickBrightness", state.base[2]);
+  const speed = hwRange(controls, "Animation speed", "quickSpeed", state.base[3]);
+  const power = hwSelect(controls, "LED power", "quickPower", powerChoices(state.dual), state.base[0]);
+  brightness.addEventListener("input", () => { brightnessPreview = +brightness.value; });
+  for (const control of [effect, brightness, speed, power]) {
+    control.addEventListener("change", () => {
+      const desired = state.base.slice();
+      desired.splice(0, 4, +power.value, +effect.value, +brightness.value, +speed.value);
+      if (desired.some((v,i) => v !== state.base[i])) draft.quickLight = desired;
+      else delete draft.quickLight;
+      if (+brightness.value === state.base[2]) brightnessPreview = null;
+      scheduleSave();
+    });
+  }
+  const usb = hwCard(host, "USB");
+  const choices = state.rates.map(id => [id, hwRateNames[id]]);
+  if (!state.rates.includes(state.rate)) choices.push([state.rate, hwRateNames[state.rate] || "Current setting"]);
+  const rate = hwSelect(usb, "Polling rate", "quickRate", choices, state.rate);
+  rate.onchange = () => {
+    if (+rate.value === state.rate) delete draft.quickRate;
+    else draft.quickRate = +rate.value;
+    scheduleSave();
+  };
+  checkPollingRate(state.rate);
+}
+async function saveQuickLight() {
+  if (!draft.quickLight) return;
+  const values = draft.quickLight;
+  await api("hw_light_base", {area:0, original:quickState.base, values});
+  recordDelta(["lighting","0","base"], quickState.base, values);
+  quickState.base = values;
+  delete draft.quickLight;
+  brightnessPreview = null;
 }
 function hwStrip(parent) {
   const strip = hwNode("div", parent);
@@ -264,17 +327,7 @@ async function hardwareRender() {
       const btn = hwButton(modes, title, () => selectValue(effect, value));
       btn.dataset.mode = value;
     }
-    const powerItems = state.dual
-      ? [
-          [0, "Off"],
-          [1, "Lower LEDs"],
-          [2, "Upper LEDs"],
-          [3, "Upper and lower LEDs"],
-        ]
-      : [
-          [0, "Off"],
-          [1, "On"],
-        ];
+    const powerItems = powerChoices(state.dual);
     const bank = hwSelect(lightCard, "LED power", "hwPower", powerItems, base[0]);
     bank.parentElement.classList.add("hw-native-choice");
     const switches = hwNode("div", lightCard, undefined, "hw-toggle-group");
@@ -545,10 +598,9 @@ async function hardwareRender() {
       el.onchange = () => {
         const value = Number(el.value);
         addChange(name, value !== state[name], async () => {
-          if (name === "rate") pendingRate = value;
+          if (name === "rate") return writePollingRate(state, value);
           await api("hw_global", { name, value, original: state[name] });
           state[name] = value;
-          if (name === "rate") pendingRate = null;
           if (name === "system") {
             board.shortcutKeys = await api("shortcuts");
             showShortcuts();
@@ -646,15 +698,7 @@ async function hardwareRender() {
       };
       hardwareCalibrationTimer = setTimeout(update, 100);
     }
-    if (pendingRate !== null) {
-      const verified = state.rate === pendingRate;
-      notice(
-        verified
-          ? "Polling rate verified after USB reconnect"
-          : "USB reconnected. The requested polling rate differs from the current setting.",
-      );
-      pendingRate = null;
-    }
+    checkPollingRate(state.rate);
     const firmware = hwCard(form, "Firmware");
     hwNode(
       "p",

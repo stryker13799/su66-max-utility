@@ -169,6 +169,8 @@ SOFTWARE.
           </fieldset>
           <label class="mobile-map">Key map <select id="mobileMapMetric"></select></label>
           <span id="mapScale">Distances in mm</span>
+          <button type="button" id="pauseRgb" hidden>Pause preview</button>
+          <small id="rgbCaption" hidden>Colors show the keyboard’s live backlight.</small>
         </form>
         <div class="board-scroll"><div id="keyboard" aria-label="Choose keys"><div class="waiting">Reading keyboard layout…</div></div></div>
         <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><span id="mapDetail" hidden></span><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
@@ -185,6 +187,7 @@ SOFTWARE.
         </div>
       </div>
       <div id="selectionBox" aria-hidden="true" hidden></div>
+      <section id="quickHardware" aria-label="Keyboard-wide quick settings" hidden></section>
       <div id="profileSlots" class="profile-slots" role="group" aria-label="Onboard profile slots" hidden></div>
       <div class="panels">
         <section class="panel editor" aria-labelledby="panelTitle">

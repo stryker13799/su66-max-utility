@@ -34,6 +34,8 @@ class KeyMapTests(unittest.TestCase):
             action, data = request["action"], request["data"]
             if action == "connect":
                 result = dict(session=1, profile=0, count=1, minimum=1, firmware="test", keys=[[2, 2, 26],[2, 3, 8]], effects={"0":20}, names=["Test"], groups={}, factoryCodes=[], shortcutKeys=[])
+            elif action == "hw_quick":
+                result = {"base":[3,1,80,0,0,0],"rate":3,"rates":[0,3],"dual":True}
             elif action == "snapshot":
                 batches.append(data["positions"])
                 if [2, 3] in data["positions"]:

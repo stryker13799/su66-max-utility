@@ -12,6 +12,86 @@ from launcher import Handler, ThreadingHTTPServer
 
 
 class RGBEditorTests(unittest.TestCase):
+    def test_quick_lighting_and_polling_use_their_own_hardware_settings(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server.host = f"127.0.0.1:{server.server_port}"
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        state = {"base":[2,1,80,10,1,5], "rate":3, "rates":[3,0], "dual":True}
+        writes = []
+        frames = []
+
+        def device(route):
+            req = route.request.post_data_json
+            action, data = req["action"], req["data"]
+            if action == "connect":
+                result = dict(session=1, profile=0, count=1, minimum=1, firmware="test",
+                              keys=[[2,2,26],[2,3,8]], effects={"0":20}, names=["Test"],
+                              groups={}, factoryCodes=[], shortcutKeys=[])
+            elif action == "hw_quick":
+                result = state
+            elif action == "snapshot":
+                result = {f"{r}-{c}":"00"*23+"100e"+"00"*39 for r,c in data["positions"]}
+            elif action == "telemetry":
+                frame = None
+                if data["frameZone"] == 0:
+                    color = ("#ffffff","#000000")[len(frames)%2]
+                    frames.append(color)
+                    frame = {"keys":{"2-2":color,"2-3":color},"strip":[],"output":{"0":[2,state["base"][2]]}}
+                result = {"depth":0,"scan":None,"frame":frame}
+            elif action == "hw_light_base":
+                self.assertEqual(data["original"],state["base"])
+                self.assertEqual(data["area"],0)
+                state["base"] = data["values"]
+                writes.append(action)
+                result = True
+            elif action == "hw_global":
+                self.assertEqual((data["name"],data["original"]),("rate",state["rate"]))
+                state["rate"] = data["value"]
+                writes.append(action)
+                result = state["rate"]
+            else:
+                self.fail(f"Unexpected device action: {action}")
+            route.fulfill(json={"value":result})
+
+        with sync_playwright() as pw:
+            page = pw.chromium.launch(channel="chrome").new_page()
+            page.route("**/api", device)
+            page.goto("http://" + server.host)
+            expect(page.locator("#quickRate")).to_have_value("3")
+            page.wait_for_function("document.querySelector('.key').style.getPropertyValue('--key-rgb')")
+            cap = page.locator('.key[data-pos="2-3"]')
+            colors = cap.evaluate("""async el => {
+              const inks=new Set(), lights=new Set();
+              for(let i=0;i<25;i++){
+                inks.add(getComputedStyle(el).color); lights.add(el.style.getPropertyValue('--key-rgb'));
+                await new Promise(r=>setTimeout(r,24));
+              }
+              return [inks.size,lights.size];
+            }""")
+            self.assertEqual(colors, [1,2])
+            page.get_by_role("button",name="Pause preview").click()
+            held = cap.evaluate("e=>e.style.getPropertyValue('--key-rgb')")
+            page.wait_for_timeout(120)
+            self.assertEqual(cap.evaluate("e=>e.style.getPropertyValue('--key-rgb')"),held)
+            page.get_by_role("button",name="Resume preview").click()
+            page.locator("#clearSelection").click()
+            expect(page.locator("#selected")).to_have_text("0 keys selected")
+            page.locator("#quickEffect").select_option("4")
+            page.locator("#quickBrightness").fill("41")
+            page.locator("#quickSpeed").fill("35")
+            page.locator("#quickRate").select_option("0")
+            expect(page.locator("#saveStatus")).to_have_text("On keyboard")
+            self.assertEqual(state["base"],[2,4,41,35,1,5])
+            self.assertEqual(state["rate"],0)
+            self.assertIn("hw_light_base",writes)
+            self.assertEqual(writes.count("hw_global"),1)
+            page.locator("#reload").click()
+            expect(page.locator("#quickBrightness")).to_have_value("41")
+            expect(page.locator("#quickSpeed")).to_have_value("35")
+            expect(page.locator("#quickRate")).to_have_value("0")
+
     def test_complete_hex_is_saved_once_after_correcting_an_incomplete_edit(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         server.host = f"127.0.0.1:{server.server_port}"
@@ -38,6 +118,7 @@ class RGBEditorTests(unittest.TestCase):
                 shortcutKeys=[],
             ),
             "telemetry": {"depth": 0, "scan": None, "frame": None},
+            "hw_quick": {"base":[3,0,80,0,0,1],"rate":3,"rates":[0,3],"dual":True},
             "snapshot": {"2-2": "00" * 23 + "100e" + "00" * 39},
             "hw_light": dict(
                 base=[3, 0, 80, 0, 0, 1],

@@ -20,6 +20,7 @@ This comparison uses the connected keyboard, SparkLink's deployed November 27, 2
 
 | Area | What you can do |
 | --- | --- |
+| Quick Settings | Adjust the key backlight's brightness, animation speed, effect and LED banks, and choose a supported USB polling rate. Pause the on-screen RGB preview independently of the keyboard. |
 | Selection and key map | Quick Settings opens on live key backlighting. Drag to select a group, double-click a distance to select matches, or select WASD or the whole board. Rapid Trigger can show re-press and release together on each cap. |
 | Actuation Point | Set the fixed trigger depth and top/bottom dead zones for the selected keys. Fixed actuation and reset use one linked depth on this firmware. |
 | Rapid Trigger | Select continuous or interval triggering and set the initial actuation. Edit re-press and release together or use Split sensitivity to adjust them independently. |
