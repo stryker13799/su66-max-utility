@@ -503,8 +503,8 @@ async function hardwareRender() {
       scheduleSave();
     }
   });
-  function addChange(id, changed, describe, commit) {
-    if (changed) commits.set(id, {describe, commit});
+  function addChange(id, changed, describe, commit, control) {
+    if (changed) commits.set(id, {describe, commit, control});
     else commits.delete(id);
     updateDirty();
     scheduleSave();
@@ -590,6 +590,7 @@ async function hardwareRender() {
         selectValue(bank, state.dual && hardwareBanksLinked ? (mask & bit ? 0 : 3) : mask ^ bit);
       });
       btn.dataset.bit = bit;
+      btn.id = "hwBank" + bit;
     }
     if (state.dual) {
       const linked = hwButton(lightCard, "Link LED banks", () => {
@@ -624,6 +625,7 @@ async function hardwareRender() {
     for (const [i, title] of slots) {
       const btn = hwButton(colors, "", () => selectValue(slot, i));
       btn.className = "hw-swatch";
+      btn.id = "hwSwatch" + i;
       btn.value = i;
       btn.setAttribute("aria-label", title);
       btn.title = title;
@@ -672,6 +674,13 @@ async function hardwareRender() {
     }
     function stageBase() {
       const desired = controls.map((el) => Number(el.value));
+      const changedControls = controls.filter((_, i) => desired[i] !== base[i]);
+      let control = changedControls[0]?.id;
+      if (control === bank.id) {
+        const changedBanks = desired[0] ^ base[0];
+        control = [...switches.children].find(btn => changedBanks & Number(btn.dataset.bit))?.id;
+      }
+      if (control === slot.id) control = "hwSwatch" + desired[5];
       if (slot.value !== picker.dataset.slot) {
         picker.dataset.slot = slot.value;
         picker.value = colorAt(+slot.value);
@@ -681,13 +690,14 @@ async function hardwareRender() {
       repaint();
       addChange(
         "base",
-        desired.some((v, i) => v !== base[i]),
-        () => profileZone() + controls.filter((_,i) => desired[i] !== base[i]).map(recoveryField).join(", "),
+        changedControls.length,
+        () => profileZone() + changedControls.map(recoveryField).join(", "),
         async () => {
           await api("hw_light_base", { original: base, values: desired });
           recordDelta(["lighting", String(area), "base"], base, desired);
           state.base.splice(0, 6, ...desired);
         },
+        control,
       );
     }
     controls.forEach((el) => el.addEventListener("change", stageBase));
@@ -716,7 +726,7 @@ async function hardwareRender() {
           recordDelta(["lighting", String(area), "palette"], previous, state.palette);
           paletteChanges.delete(idx);
         }
-      });
+      }, picker.id + "Hex");
     };
     repaint();
     hwNode(
@@ -739,7 +749,7 @@ async function hardwareRender() {
           .match(/../g)
           .map((v) => parseInt(v, 16));
         recordDelta(["lighting", String(area), "correction"], previous, state.correction);
-      });
+      }, correction.id);
     };
     if (area === 1) {
       const led = hwSelect(

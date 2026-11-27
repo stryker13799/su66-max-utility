@@ -298,11 +298,29 @@ class ProfileSessionTests(unittest.TestCase):
         message = self.reconnect_after("hw_light_base",lambda:page.locator("#brightness").fill("65"))
         self.assertIn("1 · Daily · Key backlight · Brightness 65%",message)
         self.assertNotIn("· W",message)
+        page.get_by_role("button",name="Review settings").click()
+        expect(page.locator("#brightness")).to_be_focused(timeout=1500)
+        expect(page.locator("#brightness")).to_have_value("80")
+        self.assertEqual(self.write_attempts,["hw_light_base"])
         page.locator("#dismissRecovery").click()
         page.get_by_role("button",name="Per-key colors").click()
         message = self.reconnect_after("hw_led",lambda:page.locator("#hwPaintColor").fill("#579abc"))
         self.assertIn("All profiles · Key backlight · W · #579abc",message)
         self.assertNotIn("Daily",message)
+
+    def test_rgb_review_focuses_visible_led_bank_and_swatch_controls(self):
+        page = self.page
+        page.locator('[data-tab="lighting"]').click()
+        for selector in ("#hwBank2", "#hwBank1", "#hwSwatch3"):
+            with self.subTest(selector=selector):
+                control = page.locator(selector)
+                self.reconnect_after("hw_light_base", control.click)
+                attempts = self.write_attempts.copy()
+                page.get_by_role("button",name="Review settings").click()
+                expect(control).to_be_focused()
+                expect(control).to_be_in_viewport()
+                self.assertEqual(self.write_attempts,attempts)
+                page.get_by_role("button",name="Dismiss").click()
 
     def test_reconnect_on_another_slot_and_os_never_replays_a_remap(self):
         page = self.page

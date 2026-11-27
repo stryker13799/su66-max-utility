@@ -355,7 +355,10 @@ function offline(message) {
     if (shortcut) control = "code";
     else if (draft.quickLight && quickState) control = changedQuickLights()[0];
     else if (tab === "device" && hardwareEdits.size) control = "hw-" + hardwareEdits.keys().next().value;
-    else if (tab === "lighting") control = clearingOverrideZone ? "individualLighting" : lightingPaint ? "hwOverride" : "effect";
+    else if (tab === "lighting") {
+      const pending = hardwareEdits.values().next().value;
+      control = clearingOverrideZone ? "individualLighting" : pending?.control || (lightingPaint ? "hwOverride" : "effect");
+    }
     if (tab === "profiles") control = "color" in draft ? "profileColor" : "profileName";
     interruptedEdit = {
       text:"Check these values on the keyboard you were editing and reapply any missing changes.\n" + recoveryScope(shortcut),
@@ -893,6 +896,8 @@ $("reviewRecovery").onclick = async () => {
     return;
   }
   const control = edit.control && $(edit.control);
+  const details = control?.closest("details");
+  if (details) details.open = true;
   if (control?.closest("#quickLightOptions") && !control.getClientRects().length) {
     document.querySelector('[aria-controls="quickLightOptions"][aria-expanded="false"]')?.click();
   }
