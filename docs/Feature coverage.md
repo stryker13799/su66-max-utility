@@ -29,7 +29,9 @@ This comparison uses the connected keyboard, SparkLink's deployed November 27, 2
 | Advanced Keys | Configure Dynamic Keystroke, Multi-Point Trigger, Mod Tap, Toggle, End Trigger, SOCD and Rapid Switch. The four SOCD choices are last-input priority, first-key priority, second-key priority and neutral output. |
 | Macros | Record or edit key-down and key-up events, delays, repetitions and playback behavior, then bind a slot to a key. |
 | RGB Settings | Set effects, brightness, speed, direction, palette, color correction and custom colors for the key backlight or underglow. The key backlight's upper/lower banks have separate power controls. |
-| Device Settings | Configure polling rate, Windows/Mac layout, shake optimization, lighting sleep, switch presets and calibration, or request a scoped factory reset. |
+| General settings and Switch selector | Configure polling rate, Windows/Mac layout, stabilization and lighting sleep. Change switch presets, calibrate switches or request a scoped factory reset. |
+| Polling rate test | Read the firmware setting and active Windows USB keyboard endpoint descriptors. Import raw USB 2.0 analyzer captures to measure host IN-token frequency. |
+| Updates and Interface | Check the hosted deployment or installed launcher, open the manufacturer’s firmware updater, and choose the startup page and default Quick Settings map for this browser. |
 | Profiles | Switch or rename onboard profiles, undo or redo supported edits, and export or import SU66 Max Utility and SparkLink profile files. |
 
 The local switch catalogue includes 77 manufacturer entries from four groups for this board.
@@ -42,6 +44,9 @@ Restoring a different preset asks for confirmation and marks only the affected s
 ## What was tested
 
 - Chrome connected to the physical SU66 Max, populated all 66 positions and read the active profile.
+- Switching between onboard profiles 1 and 2 restored each lighting zone's brightness and palette.
+  Individual key and strip pixel overrides remained shared across slots on firmware 0.1.3.0.
+  Both test colors, both brightness values and the active slot were restored.
 - On this PC, Chrome received about 59 selected-key travel readings and 30 RGB frames per second with the editor visible, up from 9 and about 2 respectively.
   Repeated RGB colors depend on the active onboard effect.
 - Chrome checks covered moving between keys by arrow key, live actuation previews during a slider drag, reduced motion, and layouts from 320 to 1440 pixels wide.

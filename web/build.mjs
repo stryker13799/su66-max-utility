@@ -1,10 +1,17 @@
-import { mkdir, copyFile, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 const out = "dist/web";
+const digest = createHash("sha256");
+async function copyFile(source, target) {
+  const content = await readFile(source);
+  digest.update(target.slice(out.length + 1).replaceAll("\\", "/")).update("\0").update(content);
+  await writeFile(target, content);
+}
 await mkdir(join(out, "runtime"), { recursive: true });
 await mkdir(join(out, "protocol"), { recursive: true });
-const assets = ["studio.css","motion.css","studio.js","motion.js","shell.js","hardware.js","advanced.js","vendor-profile.js","vendor-sdk.js","ThirdParty.txt"];
+const assets = ["studio.css","motion.css","studio.js","motion.js","shell.js","hardware.js","advanced.js","polling.js","updates.js","vendor-profile.js","vendor-sdk.js","ThirdParty.txt"];
 for (const file of assets) await copyFile(file, join(out, file));
 for (const file of ["studio.py","keycodes.py","hardware.py","advanced.py","profiles.py","vendor_profiles.py"])
   await copyFile(file, join(out,"protocol",file));
@@ -17,4 +24,6 @@ const page = (await readFile("index.html","utf8"))
   .replace("Plug the keyboard in with a USB data cable and close any other keyboard editors. The utility will reconnect automatically.","Connect the keyboard with a USB data cable. Chrome or Edge will ask which keyboard to use.")
   .replace(">Check connection<",">Choose keyboard<")
   .replace("keep the local utility launcher running","choose the keyboard when your browser asks");
-await writeFile(join(out,"index.html"),page);
+const build = digest.update(page).digest("hex").slice(0, 12);
+await writeFile(join(out, "index.html"), page.replace("<head>", `<head><meta name="su66-build" content="${build}">`));
+await writeFile(join(out, "release.json"), JSON.stringify({product: "su66-max-utility", edition: "web", build}));

@@ -1,7 +1,9 @@
 import struct
+import sys
 import threading
 import time
 import hid
+from hardware import ProfileChanged, guard_profile
 from keycodes import GROUPS, is_assignment
 
 
@@ -190,6 +192,8 @@ class Board:
         target = data["target"]
         self.guard_remap_bank(data)
         current = self.read_target(target, data)
+        if target == "lighting":
+            guard_profile(self, data["profile"])
         if current.hex() != data["original"]:
             raise StaleSetting(
                 "This setting changed on the keyboard. Reload it before applying."
@@ -253,13 +257,19 @@ class Board:
             echo, end = 5, 7
         if current[echo:end] != desired[echo:end]:
             self.guard_remap_bank(data)
+            if target == "lighting":
+                guard_profile(self, data["profile"])
             self.packet(desired[:end], echo)
         actual = self.read_target(target, data)
+        if target == "lighting":
+            guard_profile(self, data["profile"])
         if target == "remap" and self.packet([2, 4, 1])[3] != data.get("system"):
             raise ValueError(
                 "The Windows/macOS keymap changed during the write. Check the original keymap."
             )
-        if actual[echo:end] != desired[echo:end] or self.profile() != data["profile"]:
+        if actual[echo:end] != desired[echo:end] or (
+            target != "lighting" and self.profile() != data["profile"]
+        ):
             raise ValueError(
                 "Readback differs from the requested setting. Reload to see what the board kept."
             )
@@ -338,13 +348,17 @@ class Studio:
                         "refresh": True,
                         "error": "The keyboard connection changed.",
                     }
-                if board.profile() != data["profile"]:
-                    return {
-                        "refresh": True,
-                        "error": "The active onboard profile changed.",
-                    }
+                guard_profile(board, data["profile"])
                 if action == "read":
                     value = board.read_target(data["target"], data).hex()
+                elif action == "polling_check":
+                    from hardware import global_value
+
+                    value = {"rate": global_value(board, "rate"), "endpoint": None}
+                    if sys.platform == "win32":
+                        from polling import inspect_endpoint
+
+                        value["endpoint"] = inspect_endpoint()
                 elif action.startswith(("advanced_", "macro_")):
                     from advanced import dispatch
 
@@ -452,6 +466,8 @@ class Studio:
                 else:
                     raise ValueError("Unknown command.")
                 return {"value": value}
+            except ProfileChanged as error:
+                return {"refresh": True, "error": str(error)}
             except OSError as error:
                 board.close()
                 return {"offline": True, "error": str(error)}

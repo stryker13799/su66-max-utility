@@ -20,6 +20,7 @@ from hardware import (
     checked_block,
     custom_led,
     edit_led,
+    guard_profile,
     led_location,
     presets,
     refresh_palette,
@@ -34,13 +35,6 @@ BLOCKS = {"base": (0, 6), "palette": (1, 32), "correction": (2, 3)}
 
 class ProfileConflict(ValueError):
     """The setting changed before this operation issued its first write."""
-
-
-def guard_profile(board, slot):
-    if board.profile() != slot:
-        raise ValueError(
-            "The active profile changed. Reopen the original profile to continue."
-        )
 
 
 def capture(board, slot):
@@ -137,7 +131,8 @@ def validate(board, incoming, current, limits, capacity):
     name = incoming["name"]
     if (
         not isinstance(name, str)
-        or not 1 <= len(name.encode("utf-8")) <= 32
+        or (not name and current["name"] != "")
+        or len(name.encode("utf-8")) > 32
         or name != name.strip()
         or any(ord(c) < 32 for c in name)
     ):
@@ -345,10 +340,11 @@ def apply_record(board, slot, path, value, expected, capacity, recovery=False, *
         block, size = BLOCKS[path[2]]
         header = [5, 1, path[1], block]
         prev = board.packet(header)[4 : 4 + size]
+        guard_profile(board, slot)
         check(list(prev))
-        checked_block(board, header, prev, bytes(value))
+        checked_block(board, header, prev, bytes(value), slot)
         if block == 1:
-            refresh_palette(board, path[1])
+            refresh_palette(board, path[1], slot)
         return
     elif kind == "led":
         zone, key = path[1:]
@@ -359,8 +355,9 @@ def apply_record(board, slot, path, value, expected, capacity, recovery=False, *
         )
         page, offset = led_location(board, data, zone)
         prev = custom_led(board.packet([5, 3, zone, page]), offset)
+        guard_profile(board, slot)
         check(prev)
-        actual = edit_led(board, dict(data, color=value, original=prev), zone)
+        actual = edit_led(board, dict(data, profile=slot, color=value, original=prev), zone)
     else:
         idx = path[1]
         check(read_macro(board, idx, capacity))

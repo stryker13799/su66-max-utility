@@ -26,13 +26,28 @@
     menuButton.focus();
   }
 
+  const lastView = {keyboard:"quick", settings:"device"};
+  const workspaceButtons = [...document.querySelectorAll("[data-space]")];
+  for (const button of workspaceButtons) button.onclick = () => openView(lastView[button.dataset.space]);
+
   function updateNavigation() {
     const active = nav.querySelector("button[aria-pressed=true]")?.dataset.tab || "quick";
     body.dataset.view = active;
-    const multiple = ["quick", "tuning", "rt", "remap", "device"].includes(active) || (active === "lighting" && area === 0);
+    const settings = Boolean(nav.querySelector("[data-settings] [data-tab='" + active + "']"));
+    const space = settings ? "settings" : "keyboard";
+    lastView[space] = active;
+    for (const group of nav.querySelectorAll(".nav-group")) group.hidden = group.hasAttribute("data-settings") !== settings;
+    for (const button of workspaceButtons) {
+      button.setAttribute("aria-pressed", String(button.dataset.space === space));
+      button.disabled = !board;
+    }
+    const multiple = ["quick", "tuning", "rt", "remap", "switches"].includes(active) || (active === "lighting" && area === 0);
     document.querySelector(".selection").hidden = !board || !multiple;
     node("profileSlots").hidden = !board || active !== "profiles";
-    node("stage").hidden = ["profiles", "macros", "gamepad"].includes(active) || (active === "lighting" && area === 1);
+    node("stage").hidden = ["profiles", "macros", "gamepad", "device", "polling", "updates", "interface"].includes(active) || (active === "lighting" && area === 1);
+    body.dataset.space = space;
+    document.querySelector(".settings-context").hidden = !settings;
+    document.querySelector(".toolbar .profile").hidden = settings;
     if (!multiple || !touch.matches) node("touchSelect").setAttribute("aria-pressed", "false");
     const additive = node("touchSelect").getAttribute("aria-pressed") === "true";
     node("stageLabel").textContent = multiple && touch.matches
@@ -168,6 +183,12 @@
   });
   window.refreshShell();
 
+  node("offlineUpdates").onclick = () => {
+    const content = node("offlineUpdateContent");
+    content.replaceChildren();
+    renderUpdates(content);
+    node("offlineUpdateDialog").showModal();
+  };
   const help = node("helpDialog");
   node("railHelp").onclick = () => help.showModal();
   node("closeHelp").onclick = () => help.close();

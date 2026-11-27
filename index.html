@@ -97,6 +97,10 @@ SOFTWARE.
         <div class="device-art"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-keyboard"></use></svg></div>
         <div><small>Everglide</small><strong>SU66 Max</strong></div>
       </div>
+      <div class="workspace-picker" role="group" aria-label="Workspace">
+        <button type="button" data-space="keyboard" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg>Keyboard</button>
+        <button type="button" data-space="settings" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings</button>
+      </div>
       <nav aria-label="Keyboard configuration">
         <div class="nav-group">
           <h2>Overview</h2>
@@ -114,9 +118,19 @@ SOFTWARE.
           <button type="button" data-tab="macros" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-timeline-event"></use></svg><span>Macros</span></button>
         </div>
         <div class="nav-group">
-          <h2>Device</h2>
-          <button type="button" data-tab="device" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"></use></svg><span>Device Settings</span></button>
+          <h2>Tools</h2>
           <button type="button" data-tab="tester" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-keyboard"></use></svg><span>Input Tester</span></button>
+        </div>
+        <div class="nav-group" data-settings hidden>
+          <h2>Keyboard settings</h2>
+          <button type="button" data-tab="device" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"></use></svg><span>General settings</span></button>
+          <button type="button" data-tab="switches" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrows-vertical"></use></svg><span>Switch selector</span></button>
+          <button type="button" data-tab="polling" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-timeline-event"></use></svg><span>Polling rate test</span></button>
+        </div>
+        <div class="nav-group" data-settings hidden>
+          <h2>Utility</h2>
+          <button type="button" data-tab="interface" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-layout-sidebar"/></svg><span>Interface</span></button>
+          <button type="button" data-tab="updates" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"></use></svg><span>Updates</span></button>
         </div>
       </nav>
       <button type="button" id="railHelp" class="rail-button" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"></use></svg><span>Help</span></button>
@@ -130,6 +144,7 @@ SOFTWARE.
     <main id="workspace" tabindex="-1">
       <header class="toolbar">
         <button type="button" id="expandNav" class="icon-button" aria-label="Show navigation" title="Show navigation"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-sidebar"></use></svg></button>
+        <div class="settings-context" hidden><span>SU66 Max</span><span aria-hidden="true">/</span>Settings</div>
         <div class="profile">
           <span class="profile-icon" id="slotNumber" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="#i-keyboard"></use></svg></span>
           <label class="profile-detail"><span>Active onboard profile</span><select id="profile" disabled><option>Waiting for keyboard</option></select></label>
@@ -150,6 +165,7 @@ SOFTWARE.
         <p id="offlineReason"></p>
         <p>Plug the keyboard in with a USB data cable and close any other keyboard editors. The utility will reconnect automatically.</p>
         <button id="retryConnection" type="button">Check connection</button>
+        <button id="offlineUpdates" type="button">Updates and firmware</button>
       </section>
       <section id="stage" aria-label="Physical keyboard layout">
         <div id="remapLayers" role="group" aria-label="Remap layer" hidden>
@@ -187,7 +203,7 @@ SOFTWARE.
         </div>
       </div>
       <div id="selectionBox" aria-hidden="true" hidden></div>
-      <section id="quickHardware" aria-label="Keyboard-wide quick settings" hidden></section>
+      <section id="quickHardware" aria-label="Profile lighting and USB settings" hidden></section>
       <div id="profileSlots" class="profile-slots" role="group" aria-label="Onboard profile slots" hidden></div>
       <div class="panels">
         <section class="panel editor" aria-labelledby="panelTitle">
@@ -209,6 +225,10 @@ SOFTWARE.
     </main>
   </div>
 
+  <dialog id="offlineUpdateDialog" aria-labelledby="offlineUpdateHeading">
+    <div class="panelhead"><h2 id="offlineUpdateHeading">Updates</h2><form method="dialog"><button type="submit">Close</button></form></div>
+    <div id="offlineUpdateContent"></div>
+  </dialog>
   <dialog id="helpDialog" aria-labelledby="helpTitle">
     <div class="panelhead"><h2 id="helpTitle">Using SU66 Max Utility</h2><button type="button" id="closeHelp" class="icon-button" aria-label="Close help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg></button></div>
     <h3>Select and edit keys</h3>
@@ -224,6 +244,8 @@ SOFTWARE.
   <script src="advanced.js"></script>
   <script src="hardware.js"></script>
   <script src="vendor-profile.js"></script>
+  <script src="polling.js"></script>
+  <script src="updates.js"></script>
   <script src="shell.js"></script>
 </body>
 </html>

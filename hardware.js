@@ -35,6 +35,7 @@ function hwColor(parent, name, id, hex) {
   picker.id = id;
   picker.value = hex;
   const text = hwNode("input", row);
+  text.id = id + "Hex";
   text.className = "hw-hex";
   text.type = "text";
   text.setAttribute("aria-label", name + " hex code");
@@ -204,11 +205,11 @@ async function loadQuickHardware() {
     quickState = await api("hw_quick");
   } catch (error) {
     if (!board) throw error;
-    hwNode("p", host, "Could not read keyboard-wide settings. Reload to try again.", "hint");
+    hwNode("p", host, "Could not read the backlight or polling rate. Reload to try again.", "hint");
     return;
   }
   const state = quickState;
-  const lighting = hwCard(host, "Key backlight");
+  const lighting = hwCard(host, "Profile backlight");
   const controls = hwNode("div", lighting, undefined, "quick-lights");
   const effects = Array.from({length:board.effects[0]}, (_, i) => [i,"L" + (i + 1)]);
   const effect = hwSelect(controls, "Lighting effect", "quickEffect", effects, state.base[1]);
@@ -226,6 +227,7 @@ async function loadQuickHardware() {
       scheduleSave();
     });
   }
+  hwButton(lighting, "Edit colors", () => openView("lighting", 0));
   const usb = hwCard(host, "USB");
   const choices = state.rates.map(id => [id, hwRateNames[id]]);
   if (!state.rates.includes(state.rate)) choices.push([state.rate, hwRateNames[state.rate] || "Current setting"]);
@@ -236,6 +238,7 @@ async function loadQuickHardware() {
     scheduleSave();
   };
   checkPollingRate(state.rate);
+  hwButton(usb, "Test polling rate", () => openView("polling"));
 }
 async function saveQuickLight() {
   if (!draft.quickLight) return;
@@ -254,6 +257,13 @@ function hwStrip(parent) {
     "display:grid;grid-template-columns:repeat(38,1fr);gap:1px;margin:8px 0;height:8px;border-radius:3px;overflow:hidden";
   for (let i = 0; i < 38; i++) hwNode("i", strip);
 }
+function canLeaveSwitchCalibration() {
+  const finish = $("hwCalibrate");
+  if (tab !== "switches" || finish?.dataset.active !== "true") return true;
+  notice("Finish calibration before switching screens or profiles.");
+  finish.focus();
+  return false;
+}
 async function hardwareRender() {
   const generation = ++hardwareView,
     page = tab,
@@ -261,11 +271,12 @@ async function hardwareRender() {
   clearTimeout(hardwareCalibrationTimer);
   const customPage = page === "lighting";
   const positions = selectedKeys().map(([row, col]) => [row, col]);
-  const state = await api(customPage ? "hw_light" : "hw_device", { led: hardwareStripLed, positions });
+  const action = { lighting: "hw_light", device: "hw_general", switches: "hw_device" }[page];
+  const state = await api(action, { led: hardwareStripLed, positions });
   if (generation !== hardwareView || tab !== page || !board) return;
   host.replaceChildren();
   const form = hwNode("form", host);
-  form.className = "hw-layout";
+  form.className = customPage ? "hw-layout" : "hw-layout " + (page === "device" ? "device-settings" : "switch-settings");
   form.onsubmit = (event) => event.preventDefault();
   form.noValidate = false;
   const commits = (hardwareEdits = new Map());
@@ -296,6 +307,7 @@ async function hardwareRender() {
         throw Error(done + " key changes verified. " + error.message);
       }
       if (action === "hw_led") recordDelta(["lighting", "0", "custom", pos], baselines[pos], value);
+      if (action === "hw_switch") recordDelta(["switches", pos], baselines[pos], value);
       baselines[pos] = value;
       done++;
     }
@@ -305,6 +317,7 @@ async function hardwareRender() {
     const lightCard = hwCard(form, "Power and brightness");
     const colorCard = hwCard(form, "Effect color");
     const paintCard = hwCard(form, area === 0 ? "Per-key color" : "Individual LED color");
+    hwNode("p", paintCard, "Individual LED colors apply across all onboard profiles.", "hint");
     const areaItems = Object.keys(board.effects).map((a) => [+a, a === "0" ? "Key backlight" : "Underglow"]);
     const zone = hwSelect(effectsCard, "Lighting zone", "area", areaItems, area);
     zone.onchange = () => {
@@ -572,29 +585,38 @@ async function hardwareRender() {
     syncApp.href = "https://lighting.xsyd.top/";
     syncApp.target = "_blank";
     syncApp.rel = "noopener noreferrer";
-  } else {
-    const controls = hwCard(form, "Keyboard controls");
+  } else if (page === "device") {
+    hwNode("p", form, "These settings apply to every onboard profile.", "settings-scope hw-wide");
     const choices = {
+      rate: ["USB polling rate", state.rates.map((v) => [v, hwRateNames[v]]),
+        "Choose how often the keyboard can report input over USB. Changing the rate may briefly reconnect it."],
       system: [
-        "Operating system",
+        "Operating system layout",
         [
           [0, "Windows"],
           [1, "macOS"],
         ],
+        "Select the key mappings and Fn layers for your operating system.",
       ],
+      sleep: ["Backlight sleep timer", hwSleepMinutes.map((m) => [m, m ? m + " min" : "Never"]),
+        "Turn off the lighting after this much inactivity."],
       shake: [
         "Switch stabilization",
         [
           [1, "On"],
           [0, "Off"],
         ],
+        "Enable the keyboard's filter for small fluctuations in switch position.",
       ],
-      sleep: ["Lighting sleep", hwSleepMinutes.map((m) => [m, m ? m + " min" : "Never"])],
-      rate: ["USB polling", state.rates.map((v) => [v, hwRateNames[v]])],
     };
-    for (const [name, [title, items]] of Object.entries(choices)) {
-      if (!items.some(([v]) => v === state[name])) items.push([state[name], String(state[name])]);
-      const el = hwSelect(controls, title, "hw-" + name, items, state[name]);
+    for (const [name, [title, items, description]] of Object.entries(choices)) {
+      if (!items.some(([v]) => v === state[name])) items.push([state[name], "Current value (" + state[name] + ")"]);
+      const section = hwNode("div", form, undefined, "hw-card hw-wide device-setting");
+      const el = hwSelect(section, title, "hw-" + name, items, state[name]);
+      const hint = hwNode("p", section, description, "hint");
+      hint.id = el.id + "-help";
+      el.setAttribute("aria-describedby", hint.id);
+      if (name === "rate") hwButton(section, "Test polling rate", () => openView("polling"));
       el.onchange = () => {
         const value = Number(el.value);
         addChange(name, value !== state[name], async () => {
@@ -608,17 +630,57 @@ async function hardwareRender() {
         });
       };
     }
-    const switches = hwCard(form, "Magnetic switch");
+    checkPollingRate(state.rate);
+    const restore = hwNode("details", form);
+    restore.className = "hw-card hw-wide device-restore";
+    hwNode("summary", restore, "Restore factory settings");
+    const scope = hwSelect(
+      restore,
+      "Reset scope",
+      "hwScope",
+      [
+        ["", "Choose what to reset"],
+        [0, "Entire keyboard"],
+        [1, "Switch calibration"],
+        [2, "Actuation and Rapid Trigger"],
+        [3, "Lighting"],
+        [4, "Key mappings"],
+        [5, "Advanced keys"],
+        [6, "Macros"],
+        [7, "Switch presets"],
+      ],
+      "",
+    );
+    hwNode(
+      "p",
+      restore,
+      "Back up the affected profiles before resetting. Calibration and device-wide preferences must be set up again after a reset that clears them.",
+      "hint",
+    );
+    const reset = hwButton(restore, "Restore defaults…", () =>
+      navigate(async () => {
+        const meaning = scope.selectedOptions[0].text;
+        if (!scope.value) return;
+        if (window.prompt('Type RESET to restore defaults for "' + meaning + '".') !== "RESET") return;
+        await api("hw_reset", { scope: Number(scope.value), confirmation: "RESET" });
+        draft = {};
+        offline("Factory reset acknowledged. Reconnecting to the keyboard.");
+      }),
+    );
+    reset.disabled = true;
+    scope.onchange = () => { reset.disabled = !scope.value; };
+  } else {
+    const switches = hwCard(form, "Installed switch", true);
     const switchItems = hwPresets(state.presets),
       currentPresets = Object.values(state.switches);
     const mixed = new Set(currentPresets).size > 1;
     if (mixed) switchItems.unshift(["mixed", "Mixed switch presets"]);
     const switchSelect = hwSelect(
       switches,
-      positions.length === 1 ? physical() : positions.length + " keys selected",
+      positions.length === 1 ? "Preset for " + physical() : "Preset for " + positions.length + " keys",
       "hwSwitch",
       switchItems,
-      mixed ? "mixed" : state.axisRaw,
+      mixed ? "mixed" : currentPresets[0],
     );
     switchSelect.disabled = !positions.length;
     switchSelect.onchange = () => {
@@ -630,19 +692,19 @@ async function hardwareRender() {
     hwNode(
       "p",
       switches,
-      "Choose the installed switch from the SU66 Max catalog. Calibrate after changing the physical switch.",
+      "Select keys on the layout, then match their preset to the installed switch. Changing the preset clears calibration for those keys.",
       "hint",
     );
-    const calibration = hwCard(form, "Switch calibration");
+    const calibration = hwCard(form, "Keyboard calibration", true);
     const line = hwNode(
       "p",
       calibration,
       state.calibrating
         ? "Press each installed key fully and release it."
-        : "Press every installed key through its full travel during calibration.",
+        : "Release all keys before starting. Then fully press and release each installed key and choose Finish calibration.",
       "hint",
     );
-    hwButton(calibration, state.calibrating ? "Finish calibration" : "Start calibration", () =>
+    const calibrationButton = hwButton(calibration, state.calibrating ? "Finish calibration" : "Start calibration", () =>
       navigate(async () => {
         if (
           !state.calibrating &&
@@ -662,12 +724,14 @@ async function hardwareRender() {
           });
       }),
     );
+    calibrationButton.id = "hwCalibrate";
+    calibrationButton.dataset.active = String(state.calibrating);
     if (state.calibrating) {
       const update = async () => {
-        if (!board || tab !== "device" || generation !== hardwareView) return;
+        if (!board || tab !== "switches" || generation !== hardwareView) return;
         try {
           const report = await api("hw_calibration_status");
-          if (generation !== hardwareView || tab !== "device") return;
+          if (generation !== hardwareView || tab !== "switches") return;
           const states = Object.values(report.status);
           const fresh = states.filter((v) => v === 2).length,
             stored = states.filter((v) => v === 1).length;
@@ -698,53 +762,5 @@ async function hardwareRender() {
       };
       hardwareCalibrationTimer = setTimeout(update, 100);
     }
-    checkPollingRate(state.rate);
-    const firmware = hwCard(form, "Firmware");
-    hwNode(
-      "p",
-      firmware,
-      "Installed " +
-        board.firmware +
-        ". In the updater, select SU66 Max, then Firmware to choose an online release or a local binary.",
-      "hint",
-    );
-    const updater = hwNode("a", firmware, "Open official firmware updater");
-    updater.href = "https://hub.xsyd.top/";
-    updater.target = "_blank";
-    updater.rel = "noopener noreferrer";
-    const restore = hwNode("details", form);
-    restore.className = "hw-card hw-wide";
-    hwNode("summary", restore, "Restore factory settings");
-    const scope = hwSelect(
-      restore,
-      "Reset scope",
-      "hwScope",
-      [
-        [0, "Entire keyboard"],
-        [1, "Switch calibration"],
-        [2, "Actuation and Rapid Trigger"],
-        [3, "Lighting"],
-        [4, "Key mappings"],
-        [5, "Advanced keys"],
-        [6, "Macros"],
-        [7, "Switch presets"],
-      ],
-      0,
-    );
-    hwNode(
-      "p",
-      restore,
-      "Back up the affected profiles before resetting. Calibration and device-wide preferences must be set up again after a reset that clears them.",
-      "hint",
-    );
-    hwButton(restore, "Restore defaults…", () =>
-      navigate(async () => {
-        const meaning = scope.selectedOptions[0].text;
-        if (window.prompt('Type RESET to restore defaults for "' + meaning + '".') !== "RESET") return;
-        await api("hw_reset", { scope: Number(scope.value), confirmation: "RESET" });
-        draft = {};
-        offline("Factory reset acknowledged. Reconnecting to the keyboard.");
-      }),
-    );
   }
 }

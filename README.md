@@ -59,7 +59,21 @@ Typing a name, tuning a key, remapping, editing macros or changing an RGB contro
 Undo rereads the keyboard and preserves changes to other settings.
 Use a SparkLink profile file to back up both Windows and macOS layers.
 A native backup includes the active OS layers and installed switch presets.
-Device-wide operations such as calibration and factory reset sit in Device Settings.
+My Profiles lets you change the active effect's palette color for each onboard slot.
+For per-key colors and underglow, choose **Edit effects and per-key colors**.
+The keyboard restores the backlight and underglow effects, brightness and palettes when you select a profile or use its Fn shortcut.
+On firmware 0.1.3.0, color overrides painted onto individual keys and strip LEDs carry across profiles.
+
+## Settings
+
+**General settings** contains polling rate, OS layout, backlight sleep, stabilization and factory reset.
+**Switch selector** includes per-key switch presets and physical calibration.
+**Interface** saves your preferred startup page and Quick Settings map in this browser.
+**Polling rate test** reads the configured rate and, on Windows, the active keyboard USB endpoint interval.
+To measure host polls on the wire, import a raw USB 2.0 protocol analyzer capture into the test.
+**Updates** shows the installed keyboard firmware and opens the manufacturer's updater.
+The web edition checks the currently hosted build.
+The Windows edition checks the installed launcher on disk.
 
 ## Running from source
 

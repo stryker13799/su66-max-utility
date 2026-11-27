@@ -1,9 +1,12 @@
 import argparse
+import hashlib
 import json
+import socket
+import sys
 import threading
 import time
-import urllib.request
 import webbrowser
+from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -17,11 +20,28 @@ for script in (
     "motion",
     "advanced",
     "hardware",
+    "polling",
+    "updates",
     "shell",
     "vendor-profile",
     "vendor-sdk",
 ):
     ASSETS[f"/{script}.js"] = (f"{script}.js", "text/javascript")
+
+
+def installed_build():
+    if getattr(sys, "frozen", False):
+        with Path(sys.executable).open("rb") as binary:
+            return hashlib.file_digest(binary, "sha256").hexdigest()[:12]
+    files = {filename for filename, _ in ASSETS.values()}
+    files.update(p.name for p in ROOT.glob("*.py") if not p.name.startswith("test_"))
+    digest = hashlib.sha256()
+    for name in sorted(files):
+        digest.update(name.encode() + b"\0" + (ROOT / name).read_bytes())
+    return digest.hexdigest()[:12]
+
+
+RUNNING_BUILD = installed_build()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -42,7 +62,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         try:
             self.wfile.write(data)
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
 
     def local(self):
@@ -53,6 +73,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, "text/plain", b"Local access only")
         if self.path == "/identity":
             return self.reply(200, "text/plain", b"SU66 Max Utility")
+        if self.path == "/running-build":
+            return self.reply(200, "text/plain", RUNNING_BUILD.encode())
+        if self.path == "/release.json":
+            try:
+                build = installed_build()
+            except OSError:
+                return self.reply(503, "text/plain", b"Installed copy unavailable")
+            return self.reply(
+                200,
+                "application/json",
+                json.dumps(
+                    {
+                        "product": "su66-max-utility",
+                        "edition": "desktop",
+                        "build": build,
+                    }
+                ).encode(),
+            )
         if self.path == "/alive":
             self.server.last_seen = time.monotonic()
             return self.reply(200, "text/plain", b"ok")
@@ -60,7 +98,11 @@ class Handler(BaseHTTPRequestHandler):
         if not asset or not (ROOT / asset[0]).is_file():
             return self.reply(404, "text/plain", b"Not found")
         self.server.last_seen = time.monotonic()
-        self.reply(200, asset[1], (ROOT / asset[0]).read_bytes())
+        content = (ROOT / asset[0]).read_bytes()
+        if self.path == "/":
+            meta = f'<meta name="su66-build" content="{RUNNING_BUILD}">'
+            content = content.replace(b"<head>", b"<head>" + meta.encode(), 1)
+        self.reply(200, asset[1], content)
 
     def do_POST(self):
         if (
@@ -93,25 +135,74 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, "application/json", json.dumps(result).encode())
 
 
+class UtilityServer(ThreadingHTTPServer):
+    allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def read_peer(port, path):
+    peer = HTTPConnection("127.0.0.1", port, timeout=0.15)
+    try:
+        peer.connect()
+        peer.sock.settimeout(1)
+        peer.request("GET", path)
+        response = peer.getresponse()
+        return response.read(100) if response.status == 200 else None
+    except (HTTPException, OSError):
+        return None
+    finally:
+        peer.close()
+
+
+def show_notice(message):
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, message, "SU66 Max Utility", 0x40)
+    else:
+        print(message, file=sys.stderr)
+
+
+def reuse_launcher(port, no_browser):
+    if read_peer(port, "/identity") != b"SU66 Max Utility":
+        return False
+    if not no_browser:
+        if read_peer(port, "/running-build") == RUNNING_BUILD.encode():
+            webbrowser.open(f"http://127.0.0.1:{port}/")
+        else:
+            show_notice(
+                "Another version is already using the keyboard. Finish saving your edits "
+                "and close all SU66 Max Utility tabs. The previous launcher exits after "
+                "about five minutes. Then open this launcher again."
+            )
+    return True
+
+
 def main():
     args = argparse.ArgumentParser()
     args.add_argument("--no-browser", action="store_true")
     args.add_argument("--port", type=int, default=37666)
     options = args.parse_args()
-    url = f"http://127.0.0.1:{options.port}/"
-    try:
-        server = ThreadingHTTPServer(("127.0.0.1", options.port), Handler)
-    except OSError:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    ports = range(options.port, min(65536, options.port + 4))
+    if any(reuse_launcher(port, options.no_browser) for port in ports):
+        return
+    for port in ports:
         try:
-            with opener.open(url + "identity", timeout=1) as response:
-                if response.read(100) == b"SU66 Max Utility":
-                    if not options.no_browser:
-                        webbrowser.open(url)
-                    return
+            server = UtilityServer(("127.0.0.1", port), Handler)
+            break
         except OSError:
-            pass
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            if reuse_launcher(port, options.no_browser):
+                return
+    else:
+        message = "All local SU66 Max Utility ports are busy. Close the other local service and try again."
+        if options.no_browser:
+            args.exit(1, message + "\n")
+        show_notice(message)
+        return
     server.host = f"127.0.0.1:{server.server_port}"
     server.studio = Studio()
     server.last_seen = time.monotonic()

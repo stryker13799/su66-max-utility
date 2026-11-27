@@ -115,12 +115,25 @@ def light_area(board, data):
     return zone
 
 
-def checked_block(board, read_header, current, desired, force=False):
+class ProfileChanged(ValueError):
+    """The firmware selected another onboard slot during a profile operation."""
+
+
+def guard_profile(board, slot):
+    if board.profile() != slot:
+        raise ProfileChanged(
+            "The active profile changed. Reopen the original profile to continue."
+        )
+
+
+def checked_block(board, read_header, current, desired, slot, force=False):
     if force or desired != current:
+        guard_profile(board, slot)
         board.packet([read_header[0], 2, *read_header[2:], *desired], len(read_header))
     result = board.packet(read_header)[
         len(read_header) : len(read_header) + len(desired)
     ]
+    guard_profile(board, slot)
     if result != desired:
         raise ValueError(
             "The board returned different values. Reload this panel to see its settings."
@@ -156,6 +169,7 @@ def edit_led(board, data, zone):
     page, offset = led_location(board, data, zone)
     header = [5, 3, zone, page]
     current = board.packet(header)
+    guard_profile(board, data["profile"])
     matches(custom_led(current, offset), data["original"])
     desired = data["color"]
     color = bytes(4) if desired is None else rgb_bytes(desired)[::-1] + bytes([255])
@@ -168,10 +182,12 @@ def edit_led(board, data, zone):
             if packet[i + 3] != 255:
                 packet[i : i + 4] = bytes(4)
         packet[offset : offset + 4] = color
+        guard_profile(board, data["profile"])
         if board.handle.write(b"\0" + packet) < 64:
             raise OSError("The LED color report was incomplete.")
     for _ in range(5):
         frame = board.packet(header)
+        guard_profile(board, data["profile"])
         if all(
             custom_led(frame, i) == (desired if i == offset else custom_led(current, i))
             for i in range(4, 64, 4)
@@ -183,10 +199,10 @@ def edit_led(board, data, zone):
     )
 
 
-def refresh_palette(board, zone):
+def refresh_palette(board, zone, slot):
     base_header = [5, 1, zone, 0]
     active = board.packet(base_header)[4:10]
-    checked_block(board, base_header, active, active, force=True)
+    checked_block(board, base_header, active, active, slot, force=True)
 
 
 def frame(board, zone=None):
@@ -212,18 +228,20 @@ def frame(board, zone=None):
     return {"keys": colors, "strip": strip[:38], "output": output}
 
 
-def clear_overrides(board, zone):
+def clear_overrides(board, zone, slot):
     removed = 0
     for page in range(9 if zone == 0 else 3):
         header = [5, 3, zone, page]
         current = board.packet(header)
         count = sum(current[off] == 255 for off in range(7, 64, 4))
+        guard_profile(board, slot)
         if not count:
             continue
         if board.handle.write(bytes([0, 5, 4, zone, page]) + bytes(60)) < 64:
             raise OSError("An LED color report was incomplete.")
         for _ in range(5):
             readback = board.packet(header)
+            guard_profile(board, slot)
             if all(readback[off] != 255 for off in range(7, 64, 4)):
                 break
             time.sleep(0.015)
@@ -314,13 +332,14 @@ def dispatch(board, action, data):
         if action == "hw_light_clear":
             if data.get("confirmed") is not True:
                 raise ValueError("Confirm clearing custom colors for this zone.")
-            return clear_overrides(board, zone)
+            return clear_overrides(board, zone, data["profile"])
         block = {"hw_light_base": 0, "hw_light_palette": 1, "hw_light_correction": 2}[
             action
         ]
         header = [5, 1, zone, block]
         size = (6, 32, 3)[block]
         current = board.packet(header)[4 : 4 + size]
+        guard_profile(board, data["profile"])
         expected = data["original"]
         desired = bytearray(current)
         if block == 0:
@@ -341,17 +360,20 @@ def dispatch(board, action, data):
         else:
             desired = rgb_bytes(data["color"])
         matches(list(current), expected)
-        checked_block(board, header, current, desired)
+        checked_block(board, header, current, desired, data["profile"])
         if block == 1:
             # The vendor reapplies the active effect to display its new palette immediately.
-            refresh_palette(board, zone)
+            refresh_palette(board, zone, data["profile"])
         return True
-    if action == "hw_device":
+    if action in ("hw_general", "hw_device"):
+        controls = {k: global_value(board, k) for k in GLOBAL}
+        controls["rates"] = rates(board)
+        if action == "hw_general":
+            return controls
         row, col = board.key(data)
         perf = board.packet([4, 1, row, col])
         return {
-            **{k: global_value(board, k) for k in GLOBAL},
-            "rates": rates(board),
+            **controls,
             "axis": axis_record(perf),
             "presets": presets(board),
             "switches": {

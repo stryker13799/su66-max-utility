@@ -120,14 +120,18 @@ const titles = {
   lighting: "RGB Settings",
   advanced: "Advanced Keys",
   macros: "Macros",
-  device: "Keyboard Settings",
+  device: "General settings",
+  switches: "Switch selector",
+  polling: "Polling rate test",
+  updates: "Updates",
+  interface: "Interface",
   profiles: "My Profiles",
   gamepad: "Gamepad",
   tester: "Input Tester",
 };
 let board = null,
   key = [2, 2, 26],
-  tab = "quick",
+  tab = readPreference("startup", ["quick", "profiles", "lighting", "tuning", "rt"]),
   area = 0,
   original = "",
   draft = {},
@@ -140,7 +144,7 @@ let layer = 0,
   lastFrame = 0;
 const keyTabs = new Set(["quick", "tuning", "rt", "remap", "advanced"]);
 const bulkTab = () =>
-  ["quick", "tuning", "rt", "remap", "device"].includes(tab) || (tab === "lighting" && area === 0);
+  ["quick", "tuning", "rt", "remap", "switches"].includes(tab) || (tab === "lighting" && area === 0);
 const posId = (k) => k[0] + "-" + k[1];
 const selectedKeys = () => board?.keys.filter((k) => selection.has(posId(k))) || [];
 const profileLabel = (i) => {
@@ -227,7 +231,7 @@ function syncControls() {
       saving: "Saving…",
       error: "Couldn’t save",
       pending: "Editing",
-      saved: "On keyboard",
+      saved: tab === "interface" ? "Browser preferences" : ["updates", "polling"].includes(tab) ? "USB connected" : "On keyboard",
     }[state];
     if (status.textContent !== text) status.textContent = text;
     status.title = saveError || text;
@@ -343,7 +347,10 @@ async function api(action, more = {}) {
   if (reply.error) {
     if (background && version !== context) throw Error(reply.error);
     if (reply.offline || reply.refresh) {
-      if (reply.refresh) autoReason = reply.error;
+      if (reply.refresh) {
+        autoReason = reply.error;
+        lastConnect = 0;
+      }
       offline(reply.error);
     }
     throw Error(reply.error);
@@ -507,7 +514,34 @@ $("pauseRgb").onclick = () => {
   rgbPaused = !rgbPaused;
   drawKeyMap();
 };
+function readPreference(key, choices) {
+  try {
+    const value = localStorage.getItem("su66." + key);
+    if (choices.includes(value)) return value;
+  } catch {}
+  return choices[0];
+}
+function quickMapPreference() {
+  return readPreference("quickMap", ["rgb", "actuation", "rapid", "press", "release"]);
+}
+function renderInterface() {
+  const box = hwCard($("fields"), "Display preferences");
+  hwNode("p", box, "Saved in this browser on this computer.", "hint");
+  for (const [key, label, choices] of [
+    ["startup", "Open the utility on", ["quick","profiles","lighting","tuning","rt"].map(id => [id, titles[id]])],
+    ["quickMap", "Default Quick Settings map", [...mapControl].map(input => [input.value, input.parentElement.textContent.trim()])],
+  ]) {
+    const control = hwSelect(box, label, key, choices, readPreference(key, choices.map(([id]) => id)));
+    control.onchange = () => {
+      try {
+        localStorage.setItem("su66." + key, control.value);
+        notice("Saved in this browser");
+      } catch { notice("Browser storage is unavailable."); }
+    };
+  }
+}
 const mapControl = $("mapTools").elements.namedItem("mapMetric");
+if (tuningViews.has(tab)) mapControl.value = tab === "quick" ? quickMapPreference() : tab === "rt" ? "rapid" : "actuation";
 const mobileMap = $("mobileMapMetric");
 for (const radio of mapControl)
   mobileMap.add(new Option(radio.parentElement.textContent.trim(),radio.value));
@@ -657,7 +691,10 @@ async function read({ reuseMap = false } = {}) {
   if (tab === "remap") $("scope").textContent += remapSystem === 1 ? " · macOS" : " · Windows";
   if (tab === "advanced") return await advancedRender();
   if (tab === "macros") return await macroRender();
-  if (tab === "lighting" || tab === "device") return await hardwareRender();
+  if (tab === "lighting" || tab === "device" || tab === "switches") return await hardwareRender();
+  if (tab === "polling") return renderPollingDiagnostic($("fields"));
+  if (tab === "updates") return renderUpdates($("fields"));
+  if (tab === "interface") return renderInterface();
   if (tab === "profiles") return profilesPanel();
   if (tab === "tester") {
     readTravelSettings(await api("read", { target: "tuning" }));
@@ -1027,7 +1064,7 @@ async function importWithSwitchConsent(action, data) {
     !window.confirm(
       "Restore different switch presets on " +
         count +
-        " keys? You will need to recalibrate those switches in Device Settings.",
+        " keys? You will need to recalibrate those switches in Switch selector.",
     )
   )
     return null;
@@ -1044,7 +1081,8 @@ function downloadProfile(backup, suffix = "") {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 2000);
 }
-function profilesPanel() {
+let profileLighting;
+async function profilesPanel() {
   $("fields").replaceChildren();
   const [row, text] = field("Profile name"),
     name = document.createElement("input");
@@ -1052,22 +1090,35 @@ function profilesPanel() {
   text.htmlFor = name.id;
   name.value = board.names[board.profile] || "";
   name.maxLength = 32;
-  name.required = true;
   row.append(name);
   name.oninput = () => {
     const value = name.value.trim();
-    name.setCustomValidity(
-      !value || new TextEncoder().encode(value).length > 32 ? "Use a name of 1 to 32 UTF-8 bytes." : "",
-    );
-    update("name", value, board.names[board.profile], false);
+    const originalName = board.names[board.profile];
+    const invalid = value !== originalName && (!value || new TextEncoder().encode(value).length > 32);
+    name.setCustomValidity(invalid ? "Use a name of 1 to 32 UTF-8 bytes." : "");
+    update("name", value, originalName, false);
   };
   name.onchange = () => scheduleSave();
   name.onkeydown = (event) => {
     if (event.key === "Enter") name.blur();
   };
-  hint(
-    "This file saves the current Windows or macOS keymap, Hall-effect settings, advanced bindings, RGB and macros. Choose Export SparkLink file below to back up both keymaps.",
-  );
+  profileLighting = await api("hw_light", {area:0, positions:[]});
+  const section = hwCard($("fields"), "Profile lighting");
+  const slot = profileLighting.base[5];
+  const stored = () => "#" + hwHex(profileLighting.palette.slice(slot * 4, slot * 4 + 3).reverse());
+  const picker = hwColor(section, "Effect palette color " + (slot + 1), "profileColor", stored());
+  const hex = $("profileColorHex");
+  hex.addEventListener("input", () => update("incompleteColor", !hex.validity.valid, false));
+  picker.onchange = () => {
+    picker.syncHex();
+    delete draft.incompleteColor;
+    update("color", picker.value, stored());
+  };
+  hwNode("p", section, "The profile stores the effect and palette for each lighting zone. Individual key and strip LED overrides are shared across profiles.", "hint");
+  hwButton(section, "Edit effects and per-key colors", () => openView("lighting", 0));
+  if (board.effects[1]) hwButton(section, "Edit underglow", () => openView("lighting", 1));
+  hwHeading($("fields"), "Back up this profile");
+  hint("Includes lighting, the current keymap, Hall-effect settings, advanced keys and macros. SparkLink files include both OS keymaps.");
   actionButton("Export profile", () =>
     navigate(async () => {
       notice("Reading settings from the keyboard…");
@@ -1202,15 +1253,25 @@ async function saveEdits() {
   try {
     if (tab === "advanced") await advancedApply();
     else if (tab === "macros") await macroApply();
-    else if (tab === "lighting" || tab === "device") await hardwareCommit();
+    else if (tab === "lighting" || tab === "device" || tab === "switches") await hardwareCommit();
     else if (tab === "profiles") {
-      const oldName = board.names[board.profile];
-      board.names = await api("rename", { name: draft.name, originalName: oldName });
-      recordDelta(["name"], oldName, board.names[board.profile]);
-      for (const option of $("profile").options) option.textContent = profileLabel(+option.value);
-      delete draft.name;
+      if ("name" in draft) {
+        const oldName = board.names[board.profile];
+        board.names = await api("rename", { name: draft.name, originalName: oldName });
+        recordDelta(["name"], oldName, board.names[board.profile]);
+        for (const option of $("profile").options) option.textContent = profileLabel(+option.value);
+        delete draft.name;
+      }
+      if ("color" in draft) {
+        const slot = profileLighting.base[5];
+        const previous = profileLighting.palette;
+        await api("hw_light_palette", {area:0, slot, color:draft.color, original:previous});
+        profileLighting = await api("hw_light", {area:0, positions:[]});
+        recordDelta(["lighting", "0", "palette"], previous, profileLighting.palette);
+        delete draft.color;
+      }
       window.refreshShell?.();
-      notice("Profile name saved");
+      notice("Verified on keyboard");
     } else {
       if (tab === "quick") await saveQuickLight();
       const target = tab === "remap" ? "remap" : "tuning";
@@ -1258,22 +1319,27 @@ async function saveEdits() {
   }
 }
 $("apply").onclick = () => job(saveEdits);
-document.querySelectorAll("nav [data-tab]").forEach(
-  (b) =>
-    (b.onclick = () => {
-      if (tab !== b.dataset.tab)
-        navigate(async () => {
-          tab = b.dataset.tab;
-          if (tuningViews.has(tab)) mapControl.value = {quick:"rgb", rt:"rapid", tuning:"actuation"}[tab];
-          resetGraph();
-          await read();
-        });
-    }),
-);
+function openView(next, lightingZone) {
+  if (tab === next || !canLeaveSwitchCalibration()) return;
+  return navigate(async () => {
+    if (!canLeaveSwitchCalibration()) return;
+    if (lightingZone !== undefined) area = lightingZone;
+    tab = next;
+    if (tuningViews.has(tab)) mapControl.value = {quick:quickMapPreference(), rt:"rapid", tuning:"actuation"}[tab];
+    resetGraph();
+    await read();
+    window.scrollTo(0, 0);
+  });
+}
+document.querySelectorAll("nav [data-tab]").forEach(button => {
+  button.onclick = () => openView(button.dataset.tab);
+});
 $("profile").onchange = () => {
   const slot = Number($("profile").value);
   $("profile").value = board.profile;
+  if (!canLeaveSwitchCalibration()) return;
   navigate(async () => {
+    if (!canLeaveSwitchCalibration()) return;
     board.profile = await api("profile", { slot });
     keyMapRecords = null;
     board.shortcutKeys = await api("shortcuts");
