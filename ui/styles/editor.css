@@ -166,7 +166,7 @@ body[data-view=lighting][data-lighting-scope=effects] #stageLabel { border:0; pa
   #quickHardware #quickBrightness { grid-column: 2; }
   #quickHardware .field:has(#quickBrightness) output { grid-column: 3; }
   .quick-options-toggle {
-    display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 2px;
+    display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 12px; text-align: left;
     background: transparent; color: var(--muted); font-size: 13px;
   }
   .quick-options-toggle::before { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
@@ -190,8 +190,8 @@ body[data-view=lighting][data-lighting-scope=effects] #stageLabel { border:0; pa
   #stage #stageLabel:not(:empty) { flex-basis: 100%; border: 0; padding-left: 0; color: var(--muted); font-size: 12px; }
   #stage[data-board-size=fit] .board-scroll { cursor: zoom-in; }
   #stage[data-board-size=fit] .key { height: clamp(18px,5cqw,26px); }
-  #stage[data-board-size=fit] .key:not(.selected) .key-legend { visibility: hidden; }
-  #stage[data-board-size=fit] .key.selected .key-legend { font-size: 10px; }
+  #stage[data-board-size=fit] .key:not(.selected) .key-legend:not(.short-legend) { visibility: hidden; }
+  #stage[data-board-size=fit] #keyboard .key-legend { padding: 1px 2px; font-size: clamp(10px,2.85cqw,12px); line-height: 1.1; }
   #quickBoardSize { padding-inline: 10px; font-size: 13px; }
   #stage :is(#mobileMapMetric,#pauseRgb,#chooseKey,#quickBoardSize), #fields .field :is(input[type=range],input[type=number],select), #fields :is(#splitSensitivity,#hw-shake[type=checkbox]), .sidebar button, .connect-header button, #retryConnection, dialog :is(button,select) { min-height: 44px; min-width: 44px; }
   .section-top:has(.selection:not([hidden])) { display: block; position: relative; padding-bottom: 4px; margin-block: 8px 4px; }

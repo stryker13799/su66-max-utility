@@ -166,3 +166,4 @@ body[data-view=advanced] #fields > .field { max-width: 560px; }
 
 .build-details { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .build-details summary { cursor: pointer; width: fit-content; }
+.build-details .field { justify-content: flex-start; gap: 12px; flex-wrap: wrap; }

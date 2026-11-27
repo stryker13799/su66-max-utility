@@ -533,6 +533,7 @@ function layout() {
       const text = code === 44 ? { 4: "Space L", 6: "Space", 8: "Space R" }[col] || "Space" : label(code);
       const legend = document.createElement("span");
       legend.className = "key-legend";
+      if (text.length === 1) legend.classList.add("short-legend");
       legend.textContent = text;
       button.append(legend);
       button.title = text + " · row " + row + ", column " + col;
@@ -888,6 +889,9 @@ $("reviewRecovery").onclick = async () => {
     return;
   }
   const control = edit.control && $(edit.control);
+  if (control?.closest("#quickLightOptions") && !control.getClientRects().length) {
+    document.querySelector('[aria-controls="quickLightOptions"][aria-expanded="false"]')?.click();
+  }
   const target = control?.getClientRects().length ? control : $("panelTitle");
   if (target.tabIndex < 0) target.tabIndex = -1;
   target.focus({preventScroll:true});

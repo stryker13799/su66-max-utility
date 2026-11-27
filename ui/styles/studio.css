@@ -114,7 +114,7 @@ kbd,#profileShortcuts dd { padding: 3px 7px; border: 1px solid #484c4f; border-b
 #keyboard:not(.value-map) .key-legend { display:inline-block; max-width:100%; overflow:hidden; text-overflow:ellipsis; vertical-align:middle; pointer-events:none; }
 body:is([data-view=quick],[data-view=tuning],[data-view=rt],[data-view=lighting]) #keyboard:not(.value-map) .key-legend { padding:2px 3px; border-radius:3px; background:rgb(16 18 20 / 68%); color:#fff; }
 .key.selected { box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px #212326; }
-.key.selected::after { content: ""; position: absolute; top: 3px; right: 3px; border: 1px solid #141516; border-radius: 50%; width: clamp(5px,.58vw,8px); height: clamp(5px,.58vw,8px); background: white; }
+
 .key:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; z-index:1; }
 @media (prefers-reduced-motion:no-preference) {
   .key, #hwStrip i { transition: background-color 34ms linear; }
@@ -324,7 +324,7 @@ body.nav-collapsed .toolbar { justify-content: flex-start; }
   .board-scroll { overflow-x: auto; padding: 0 1px 18px; scrollbar-width: thin; scrollbar-color: #55595d transparent; }
   #keyboard { padding: 7px 4px 6px; border-radius: 7px; box-shadow: inset 0 1px 0 #47494a,0 3px 0 #47494b,0 11px 0 #141516; }
   .key { height: clamp(27px,6.5vw,36px); font-size: clamp(7px,1.85vw,10px); }
-  .key.selected::after { top: 2px; right: 2px; width: 4px; height: 4px; }
+
   .keyrow { gap: 2px; margin-bottom: 2px; }
   .stagefoot { font-size: 10px; padding-bottom: 6px; }
   .section-top { align-items: flex-start; }
@@ -383,15 +383,15 @@ body.nav-collapsed .toolbar { justify-content: flex-start; }
 .map-tools,.stagefoot { max-width: 960px; }
 #selectionBox { position:fixed; z-index:6; pointer-events:none; border:1px solid var(--accent); background:#ffd45726; }
 #remapLayers { display:flex; align-items:center; gap:4px; max-width:960px; margin:0 auto 10px; }
-#remapLayers span { margin-right:8px; color:var(--muted); font-size:13px; }
+#remapBank { margin-right:8px; color:var(--muted); font-size:13px; }
 #remapLayers button { padding:5px 12px; }
 body[data-view=remap] #keyboard .key.remapped { border-bottom: 3px solid var(--accent); background: var(--selected); }
-body[data-view=remap] #stage:has(.key.remapped) #remapLayers::after {
-  content: "Remapped"; border-bottom: 2px solid var(--accent); margin-left: auto; font-size: 12px;
-}
+#remapLegend { display:none; align-items:center; gap:6px; margin-inline-start:auto; color:var(--muted); font-size:12px; white-space:nowrap; }
+#stage:has(.key.remapped) #remapLegend { display:inline-flex; }
+#remapLegend::before { content:""; width:13px; height:11px; border-radius:2px; border-bottom:3px solid var(--accent); background:var(--selected); }
 @media (max-width: 520px) {
   #remapLayers { flex-wrap: wrap; }
-  #remapLayers span { width: 100%; }
+  #remapBank { width: 100%; }
 }
 #remapLayers button[aria-pressed=true] { color:var(--accent); background:var(--selected); }
 .stagefoot { max-width: 960px; margin: 0 auto; padding: 5px 4px 0; justify-content: flex-start; }

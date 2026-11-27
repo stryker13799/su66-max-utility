@@ -229,6 +229,35 @@ class ProfileSessionTests(unittest.TestCase):
         expect(brightness).to_be_in_viewport()
         self.assertEqual(self.write_attempts,["hw_light_base"])
 
+    def test_mobile_review_reveals_only_the_interrupted_backlight_control(self):
+        page = self.page
+        page.set_viewport_size({"width":320,"height":740})
+        toggle = page.get_by_role("button",name="Effect, speed and LED power")
+        for name, value in (("quickEffect","1"),("quickSpeed","50"),("quickPower","0"),("quickBrightness","79")):
+            with self.subTest(control=name):
+                control = page.locator("#" + name)
+                in_options = name != "quickBrightness"
+                def change():
+                    if in_options:
+                        toggle.click()
+                    if name in ("quickSpeed","quickBrightness"):
+                        control.fill(value)
+                    else:
+                        control.select_option(value)
+                    if in_options:
+                        toggle.click()
+                self.reconnect_after("hw_light_base",change)
+                expect(toggle).to_have_attribute("aria-expanded","false")
+                attempts = self.write_attempts.copy()
+                page.get_by_role("button",name="Review settings").click()
+                expect(control).to_be_focused(timeout=1500)
+                expect(control).to_be_in_viewport()
+                expect(toggle).to_have_attribute("aria-expanded","true" if in_options else "false")
+                self.assertEqual(self.write_attempts,attempts)
+                if in_options:
+                    toggle.click()
+                page.get_by_role("button",name="Dismiss").click()
+
     def test_quick_mixed_edit_preserves_all_three_scopes(self):
         def change():
             self.page.locator("#actuation").fill("0.7")
