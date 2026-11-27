@@ -5,7 +5,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-SOURCE = Path(__file__).resolve().parents[1]
+SOURCE = Path(__file__).resolve().parents[1] / "ui"
 
 
 class TravelTraceTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class TravelTraceTests(unittest.TestCase):
             page.set_content(
                 html[start : html.index("</section>", start) + len("</section>")]
             )
-            page.add_script_tag(path=SOURCE / "motion.js")
+            page.add_script_tag(path=SOURCE / "scripts" / "motion.js")
             curves = page.evaluate("""async () => {
                 const ctx = document.getElementById('graph').getContext('2d');
                 const draw = ctx.bezierCurveTo;

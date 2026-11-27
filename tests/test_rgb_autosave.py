@@ -1,14 +1,11 @@
 """Browser regression for the RGB editor. Requires Playwright and desktop Chrome."""
 
-import sys
 import threading
 import unittest
-from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from launcher import Handler, ThreadingHTTPServer
+from desktop.launcher import Handler, ThreadingHTTPServer
 
 
 class RGBEditorTests(unittest.TestCase):

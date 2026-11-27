@@ -11,15 +11,21 @@ async function copyFile(source, target) {
 }
 await mkdir(join(out, "runtime"), { recursive: true });
 await mkdir(join(out, "protocol"), { recursive: true });
-const assets = ["studio.css","motion.css","editor.css","profile.css","studio.js","motion.js","shell.js","hardware.js","advanced.js","polling.js","updates.js","vendor-profile.js","vendor-sdk.js","ThirdParty.txt"];
-for (const file of [...assets, "su66-max.webp", "observed-effects.webp"]) await copyFile(file, join(out, file));
+const assets = {
+  styles: ["studio.css","motion.css","editor.css","profile.css"],
+  scripts: ["studio.js","motion.js","shell.js","hardware.js","advanced.js","polling.js","updates.js","vendor-profile.js"],
+  vendor: ["vendor-sdk.js","ThirdParty.txt"],
+  assets: ["su66-max.webp","observed-effects.webp"],
+};
+for (const [folder, files] of Object.entries(assets))
+  for (const file of files) await copyFile(join("ui",folder,file), join(out,file));
 for (const file of ["studio.py","keycodes.py","hardware.py","advanced.py","profiles.py","vendor_profiles.py"])
-  await copyFile(file, join(out,"protocol",file));
+  await copyFile(join("protocol",file), join(out,"protocol",file));
 for (const file of ["usb.js","worker.js"]) await copyFile(join("web",file),join(out,file));
 await copyFile("web/hid.py",join(out,"protocol","hid.py"));
 for (const file of ["pyodide.mjs","pyodide.asm.js","pyodide.asm.wasm","python_stdlib.zip","pyodide-lock.json"])
   await copyFile(join("node_modules","pyodide",file),join(out,"runtime",file));
-const page = (await readFile("index.html","utf8"))
+const page = (await readFile("ui/index.html","utf8"))
   .replace('<script src="motion.js">','<script src="usb.js"></script>\n  <script src="motion.js">')
   .replace("Plug in your SU66 Max with a USB data cable. The launcher reconnects automatically.","Plug in via USB, then select SU66 Max in your browser’s device list.")
   .replace(">Check connection<",">Choose keyboard<")

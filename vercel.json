@@ -1,5 +1,6 @@
 {
   "buildCommand": "npm run build",
+  "ignoreCommand": "git log -1 --format=%B | grep -Fq '[skip deploy]'",
   "outputDirectory": "dist/web",
   "headers": [{
     "source": "/(.*)",
