@@ -14,7 +14,7 @@ function renderUpdates(container) {
   const build = document.querySelector('meta[name="su66-build"]')?.content;
   hwNode("p", app, (web ? "Web" : "Windows") + " edition");
   if (build) {
-    const details = hwNode("details", app);
+    const details = hwNode("details", app, undefined, "build-details");
     hwNode("summary", details, "Build details");
     const row = hwNode("div", details, undefined, "field");
     const id = hwNode("code", row, build);
@@ -90,4 +90,6 @@ function renderUpdates(container) {
       }
     });
   }
+  const details = app.querySelector(".build-details");
+  if (details) app.append(details);
 }

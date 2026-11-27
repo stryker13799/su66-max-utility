@@ -5,6 +5,7 @@ let hardwareView = 0;
 let hardwareCalibrationTimer;
 let pendingRate = null;
 let quickState = null;
+let quickOptionsExpanded = false;
 let brightnessPreview = null;
 let hardwareEdits = new Map();
 let clearingOverrideZone = "";
@@ -400,11 +401,16 @@ async function loadQuickHardware() {
   const lighting = quickCard("Profile backlight", "Edit colors", () => openView("lighting", 0));
   const controls = hwNode("div", lighting, undefined, "quick-lights");
   const effects = Array.from({length:board.effects[0]}, (_, i) => [i, effectName(i, 0)]);
-  const primary = hwNode("div", controls, undefined, "quick-light-primary");
-  primary.append(lighting.querySelector(".quick-card-head"));
-  const brightness = hwRange(primary, "Brightness", "quickBrightness", state.base[2]);
+  const brightness = hwRange(controls, "Brightness", "quickBrightness", state.base[2]);
+  const toggle = hwButton(controls, "Effect, speed and LED power", () => {
+    quickOptionsExpanded = !quickOptionsExpanded;
+    toggle.setAttribute("aria-expanded", String(quickOptionsExpanded));
+  });
+  toggle.className = "quick-options-toggle";
+  toggle.setAttribute("aria-controls", "quickLightOptions");
+  toggle.setAttribute("aria-expanded", String(quickOptionsExpanded));
   const options = hwNode("div", controls, undefined, "quick-light-options");
-  hwNode("h3", options, "Backlight options");
+  options.id = "quickLightOptions";
   const speed = hwRange(options, "Animation speed", "quickSpeed", state.base[3]);
   const effect = hwSelect(options, "Lighting effect", "quickEffect", effects, state.base[1]);
   const power = hwSelect(options, "LED power", "quickPower", powerChoices(state.dual), state.base[0]);

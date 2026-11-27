@@ -242,7 +242,7 @@ function syncControls() {
         ? "error"
         : changed()
           ? "pending"
-          : interruptedEdit ? "recovery" : "saved";
+          : "saved";
   const status = $("saveStatus");
   if (status) {
     status.dataset.state = state;
@@ -251,11 +251,11 @@ function syncControls() {
       saving: "Saving…",
       error: "Couldn’t save",
       pending: "Editing",
-      recovery: "Check last edit",
+
       saved: savedFeedbackTimer ? "Saved to keyboard" : "Connected",
     }[state];
     if (status.textContent !== text) status.textContent = text;
-    status.title = saveError || (state === "recovery" ? interruptedEdit.text : text);
+    status.title = saveError || text;
   }
   $("apply").disabled = busy || !board || !changed() || !editorValid();
   $("reviewRecovery").disabled = busy || !board || changed();
@@ -358,7 +358,7 @@ function offline(message) {
     else if (tab === "lighting") control = clearingOverrideZone ? "individualLighting" : lightingPaint ? "hwOverride" : "effect";
     if (tab === "profiles") control = "color" in draft ? "profileColor" : "profileName";
     interruptedEdit = {
-      text:"Check the original keyboard and reapply any missing changes.\n" + recoveryScope(shortcut),
+      text:"Check these values on the keyboard you were editing and reapply any missing changes.\n" + recoveryScope(shortcut),
       tab:shortcut ? "remap" : tab, slot:board.profile, profile:profileLabel(board.profile), shared:shared && !shortcut,
       os:shortcut ? $("shortcutDialog").dataset.os : remapSystem === 1 ? "macOS" : "Windows",
       layer:shortcut ? Number($("shortcutLayer").value) : layer, area, lightingPaint, led:hardwareStripLed,

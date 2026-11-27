@@ -45,9 +45,8 @@ body[data-view=quick] .panels .meter { order: 0; }
   align-items: end;
   grid-template-columns: repeat(2,minmax(0,1fr)) minmax(264px,1.3fr) minmax(94px,.85fr);
 }
-.quick-light-primary, .quick-light-options { display: contents; }
-#quickHardware .quick-light-primary .quick-card-head { grid-column: 1 / -1; margin-bottom: 0; }
-#quickHardware .quick-light-options > h3 { display: none; }
+.quick-light-options { display: contents; }
+.quick-options-toggle { display: none; }
 #quickEffect { text-overflow: ellipsis; }
 .update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 :is(#quickHardware,.rgb-workbench) .field input[type=range] {
@@ -154,9 +153,30 @@ body[data-view=lighting][data-lighting-scope=effects] #stageLabel { border:0; pa
   #quickHardware .quick-lights { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 760px) {
-  #quickHardware { grid-template-columns: minmax(0,1fr); }
+  #quickHardware { grid-template-columns: minmax(0,1fr); gap: 8px; }
   .rgb-workbench { grid-template-columns: minmax(0,1fr); }
   .rgb-workbench .rgb-color { grid-row: auto; }
+  #quickHardware .hw-card { padding: 6px 12px; }
+  #quickHardware h3 { margin: 0; font-size: 15px; }
+  #quickHardware .quick-card-head { margin: 0; }
+  #quickHardware .quick-card-head button { min-height: 44px; }
+  #quickHardware .quick-lights { display: block; }
+  #quickHardware .field:has(#quickBrightness) { grid-template-columns: auto minmax(44px,1fr) auto; align-items: center; gap: 10px; }
+  #quickHardware #quickBrightness, #quickHardware .field:has(#quickBrightness) output { grid-row: 1; }
+  #quickHardware #quickBrightness { grid-column: 2; }
+  #quickHardware .field:has(#quickBrightness) output { grid-column: 3; }
+  .quick-options-toggle {
+    display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 2px;
+    background: transparent; color: var(--muted); font-size: 13px;
+  }
+  .quick-options-toggle::before { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+  .quick-options-toggle[aria-expanded=true]::before { transform: rotate(45deg); }
+  #quickHardware .quick-light-options { display: grid; gap: 10px; padding: 4px 0 10px; }
+  #quickHardware .quick-light-options .field:has(#quickEffect) { grid-row: 1; }
+  #quickHardware .quick-options-toggle[aria-expanded=false] + .quick-light-options { display: none; }
+  #quickHardware .hw-card:has(#quickRate) { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; gap: 12px; }
+  #quickHardware .hw-card:has(#quickRate) .quick-card-head { display: grid; justify-items: start; gap: 0; padding-top: 3px; }
+  #quickHardware .field :is(input,select) { min-height: 44px; }
 }
 @media (max-width: 650px) {
   #stage #keyboard { padding: 6px 4px 8px; border-radius: 7px; }
@@ -173,25 +193,13 @@ body[data-view=lighting][data-lighting-scope=effects] #stageLabel { border:0; pa
   #stage[data-board-size=fit] .key:not(.selected) .key-legend { visibility: hidden; }
   #stage[data-board-size=fit] .key.selected .key-legend { font-size: 10px; }
   #quickBoardSize { padding-inline: 10px; font-size: 13px; }
-  #stage :is(#mobileMapMetric,#pauseRgb,#chooseKey,#quickBoardSize), #quickHardware .field :is(input,select), #fields .field :is(input[type=range],input[type=number],select), #fields :is(#splitSensitivity,#hw-shake[type=checkbox]), .sidebar button, .connect-header button, #retryConnection, dialog :is(button,select) { min-height: 44px; min-width: 44px; }
+  #stage :is(#mobileMapMetric,#pauseRgb,#chooseKey,#quickBoardSize), #fields .field :is(input[type=range],input[type=number],select), #fields :is(#splitSensitivity,#hw-shake[type=checkbox]), .sidebar button, .connect-header button, #retryConnection, dialog :is(button,select) { min-height: 44px; min-width: 44px; }
   .section-top:has(.selection:not([hidden])) { display: block; position: relative; padding-bottom: 4px; margin-block: 8px 4px; }
   .section-top:has(.selection:not([hidden])) h1 { display: flex; align-items: center; min-height: 44px; padding-right: 118px; }
   .selection summary { position: absolute; top: 5px; right: 0; display: list-item; list-style-position: inside; min-height: 44px; padding: 12px 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); cursor: pointer; font-size: 12px; }
   .selection-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; margin-top: 8px; }
   .selection-actions button { min-height: 44px; font-size: 13px; }
   #stage .map-tools { justify-content: flex-start; }
-  #quickHardware:has(#quickRate) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
-  #quickHardware :is(.hw-card:has(.quick-lights),.quick-lights,.quick-card-head) { display: contents; }
-  #quickHardware :is(.quick-light-primary,.hw-card:has(#quickRate),.quick-light-options) {
-    display: grid; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
-  }
-  #quickHardware :is(.quick-light-primary,.hw-card:has(#quickRate)) { grid-row: 1; grid-template-rows: auto 1fr auto; gap: 4px; }
-  #quickHardware h3 { margin: 0; font-size: 15px; }
-  #quickHardware .field:has(:is(#quickBrightness,#quickRate)) { grid-row: 2; }
-  #quickHardware .quick-card-head button { grid-row: 3; min-height: 44px; width: fit-content; text-align: left; }
-  #quickHardware .quick-light-options { grid-template-columns: repeat(2,minmax(0,1fr)); grid-column: 1 / -1; gap: 8px 16px; }
-  #quickHardware .quick-light-options > h3 { display: block; grid-column: 1 / -1; }
-  #quickHardware .quick-light-options .field:has(#quickEffect) { grid-column: 1 / -1; grid-row: 2; }
   .update-actions button { min-height: 44px; }
   .rgb-workbench .hw-card { padding: 14px; }
   .rgb-workbench .hw-card:has(#effect) { --effect-width: 100%; }

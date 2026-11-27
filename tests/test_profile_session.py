@@ -207,6 +207,7 @@ class ProfileSessionTests(unittest.TestCase):
         self.session += 1
         self.connected = True
         warning = self.page.locator("#saveRecovery")
+        expect(self.page.locator("#saveStatus")).to_have_text("Connected")
         expect(warning).to_be_visible()
         self.page.wait_for_timeout(300)  # Let the ordinary 240 ms autosave debounce elapse.
         self.assertEqual(self.write_attempts,attempts)
