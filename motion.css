@@ -1,0 +1,30 @@
+.motion-stage {
+  margin-top: 13px;
+  padding: 8px 10px 4px;
+  border: 1px solid #34383a;
+  border-radius: 7px;
+  background: #191c1d;
+}
+.motion-head,.motion-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.motion-head { min-height: 18px; font-size: 11px; }
+#graphKey { color: #dfe3e5; font-weight: 650; }
+#motionContact { color: var(--muted); }
+#motionContact[data-pressed=true] { color: #8de5b5; }
+#motionSwitch { display: block; width: 100%; height: 137px; }
+.motion-readout { flex-wrap: wrap; margin-top: 12px; }
+.meter .reading { margin: 0; }
+.meter .reading strong { font-size: clamp(25px,2.5vw,33px); }
+.motion-reference { display: grid; gap: 3px; font-size: 11px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+#motionThreshold:not(:empty)::before {
+  content: ""; display: inline-block; width: 8px; height: 2px; margin: 0 5px 3px 0; background: var(--gold);
+}
+.meter #graph { width: 100%; height: 31px; margin: 8px 0 3px; }
+.meter .graphfoot { justify-content: flex-end; }
+@media(max-width:650px) {
+  #motionSwitch { height: 130px; }
+}

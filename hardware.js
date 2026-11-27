@@ -1,0 +1,706 @@
+"use strict";
+let hardwareStripLed = 0;
+let hardwareBanksLinked = false;
+let hardwareView = 0;
+let hardwareCalibrationTimer;
+let pendingRate = null;
+let hardwareEdits = new Map();
+const hwRateNames = ["8000 Hz", "4000 Hz", "2000 Hz", "1000 Hz", "500 Hz", "250 Hz", "125 Hz"];
+const hwSleepMinutes = [0, 1, 2, 3, 5, 10, 15, 20, 25, 30, 45, 60, 120];
+const hwHex = (v) => Array.from(v, (x) => x.toString(16).padStart(2, "0")).join("");
+
+function hwNode(kind, parent, text, className) {
+  const el = document.createElement(kind);
+  if (text !== undefined) el.textContent = text;
+  if (className) el.className = className;
+  parent.append(el);
+  return el;
+}
+function hwSelect(parent, name, id, items, value) {
+  const row = hwNode("div", parent, undefined, "field");
+  hwNode("label", row, name).htmlFor = id;
+  const el = hwNode("select", row);
+  el.id = id;
+  for (const [k, title] of items) el.add(new Option(title, k));
+  el.value = String(value);
+  return el;
+}
+function hwColor(parent, name, id, hex) {
+  const row = hwNode("div", parent, undefined, "field");
+  hwNode("label", row, name).htmlFor = id;
+  const picker = hwNode("input", row);
+  picker.type = "color";
+  picker.id = id;
+  picker.value = hex;
+  const text = hwNode("input", row);
+  text.className = "hw-hex";
+  text.type = "text";
+  text.setAttribute("aria-label", name + " hex code");
+  text.autocomplete = "off";
+  text.spellcheck = false;
+  text.pattern = "#?[0-9A-Fa-f]{6}";
+  text.required = true;
+  text.maxLength = 7;
+  text.value = picker.value.toUpperCase();
+  picker.syncHex = () => {
+    text.value = picker.value.toUpperCase();
+    text.setCustomValidity("");
+  };
+  picker.addEventListener("input", picker.syncHex);
+  function acceptHex() {
+    if (!text.validity.valid) return false;
+    const color = "#" + text.value.replace(/^#/, "").toLowerCase();
+    if (picker.value !== color) {
+      picker.value = color;
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    return true;
+  }
+  text.addEventListener("input", () => {
+    text.setCustomValidity("");
+    acceptHex();
+  });
+  text.addEventListener("change", () => {
+    if (!acceptHex()) {
+      text.setCustomValidity("Enter six hexadecimal digits, such as #28A0FA.");
+      text.reportValidity();
+      return;
+    }
+    picker.syncHex();
+  });
+  text.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      text.blur();
+    }
+  });
+  return picker;
+}
+function hwRange(parent, name, id, initial) {
+  const row = hwNode("div", parent, undefined, "field");
+  hwNode("label", row, name).htmlFor = id;
+  const slider = hwNode("input", row);
+  slider.type = "range";
+  slider.min = "0";
+  slider.max = "100";
+  slider.id = id;
+  slider.value = initial;
+  const output = hwNode("output", row, initial + "%");
+  slider.addEventListener("input", () => (output.textContent = slider.value + "%"));
+  return slider;
+}
+function hwButton(parent, text, click) {
+  const button = hwNode("button", parent, text);
+  button.type = "button";
+  button.onclick = click;
+  return button;
+}
+function hwHeading(parent, text) {
+  const el = hwNode("h3", parent, text);
+  return el;
+}
+function hwCard(parent, title, wide = false) {
+  const section = hwNode("section", parent, undefined, "hw-card" + (wide ? " hw-wide" : ""));
+  hwHeading(section, title);
+  return section;
+}
+function hwPresets(values) {
+  return Object.entries(values).map(([hex, name]) => {
+    const raw = Uint8Array.from(hex.match(/../g), (v) => parseInt(v, 16));
+    const word = (i) => raw[i] + 256 * raw[i + 1];
+    return [hex, name + " · " + (word(2) / 1000).toFixed(2) + " mm"];
+  });
+}
+async function hardwareFrame(result) {
+  const version = context;
+  if (!board) return;
+  result ??= await api("hw_frame");
+  if (version !== context || !board || document.hidden) return;
+
+  // The firmware reports RGB before PWM. Apply the zone's measured master level for display.
+  function dimmer(zone) {
+    const [power, percent] = result.output[zone];
+    return power ? (percent / 100) ** (1 / 2.2) : 0;
+  }
+  function dim(hex, gain) {
+    if (gain === 0) return "#000000";
+    if (gain === 1) return hex;
+    const n = parseInt(hex.slice(1), 16);
+    return (
+      "#" +
+      hwHex([
+        Math.round((n >>> 16) * gain),
+        Math.round(((n >>> 8) & 255) * gain),
+        Math.round((n & 255) * gain),
+      ])
+    );
+  }
+  function linear(channel) {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  }
+  if (result.output[0]) {
+    const gain = dimmer(0);
+    for (const cap of document.querySelectorAll(".key")) {
+      const pos = cap.dataset.pos;
+      if (!result.keys[pos]) continue;
+      const rgb = (result.keys[pos] = dim(result.keys[pos], gain));
+      if (cap.style.getPropertyValue("--key-rgb") === rgb) continue;
+      const n = parseInt(rgb.slice(1), 16);
+      const luminance =
+        0.2126 * linear(n >>> 16) + 0.7152 * linear((n >>> 8) & 255) + 0.0722 * linear(n & 255);
+      cap.style.setProperty("--key-rgb", rgb);
+      cap.style.setProperty(
+        "--key-fg",
+        (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) ? "#000" : "#fff",
+      );
+    }
+  }
+  if (result.output[1]) {
+    const gain = dimmer(1),
+      bar = $("hwStrip");
+    result.strip = result.strip.map((rgb) => dim(rgb, gain));
+    if (bar)
+      Array.from(bar.children).forEach((pixel, i) => {
+        if (pixel.dataset.rgb !== result.strip[i]) {
+          pixel.style.backgroundColor = result.strip[i];
+          pixel.dataset.rgb = result.strip[i];
+        }
+      });
+  }
+  return result;
+}
+async function hardwareCommit() {
+  let applied = 0;
+  for (const [id, commit] of hardwareEdits) {
+    try {
+      await commit();
+    } catch (error) {
+      throw Error((applied ? applied + " setting groups verified. " : "") + error.message);
+    }
+    hardwareEdits.delete(id);
+    applied++;
+  }
+  delete draft.hardware;
+}
+function hwStrip(parent) {
+  const strip = hwNode("div", parent);
+  strip.id = "hwStrip";
+  strip.setAttribute("aria-label", "Live underglow LEDs");
+  strip.style.cssText =
+    "display:grid;grid-template-columns:repeat(38,1fr);gap:1px;margin:8px 0;height:8px;border-radius:3px;overflow:hidden";
+  for (let i = 0; i < 38; i++) hwNode("i", strip);
+}
+async function hardwareRender() {
+  const generation = ++hardwareView,
+    page = tab,
+    host = $("fields");
+  clearTimeout(hardwareCalibrationTimer);
+  const customPage = page === "lighting";
+  const positions = selectedKeys().map(([row, col]) => [row, col]);
+  const state = await api(customPage ? "hw_light" : "hw_device", { led: hardwareStripLed, positions });
+  if (generation !== hardwareView || tab !== page || !board) return;
+  host.replaceChildren();
+  const form = hwNode("form", host);
+  form.className = "hw-layout";
+  form.onsubmit = (event) => event.preventDefault();
+  form.noValidate = false;
+  const commits = (hardwareEdits = new Map());
+  function updateDirty() {
+    if (commits.size || form.querySelector(".hw-hex:invalid")) draft.hardware = true;
+    else delete draft.hardware;
+  }
+  form.addEventListener("input", (event) => {
+    if (event.target.classList.contains("hw-hex")) {
+      updateDirty();
+      scheduleSave();
+    }
+  });
+  function addChange(id, changed, commit) {
+    if (changed) commits.set(id, commit);
+    else commits.delete(id);
+    updateDirty();
+    scheduleSave();
+  }
+  async function applySelected(baselines, value, action, property) {
+    let done = 0;
+    for (const [row, col] of positions) {
+      const pos = row + "-" + col;
+      if (baselines[pos] === value) continue;
+      try {
+        await api(action, { row, col, original: baselines[pos], [property]: value });
+      } catch (error) {
+        throw Error(done + " key changes verified. " + error.message);
+      }
+      if (action === "hw_led") recordDelta(["lighting", "0", "custom", pos], baselines[pos], value);
+      baselines[pos] = value;
+      done++;
+    }
+  }
+  if (customPage) {
+    const effectsCard = hwCard(form, "Lighting effect");
+    const lightCard = hwCard(form, "Power and brightness");
+    const colorCard = hwCard(form, "Effect color");
+    const paintCard = hwCard(form, area === 0 ? "Per-key color" : "Individual LED color");
+    const areaItems = Object.keys(board.effects).map((a) => [+a, a === "0" ? "Key backlight" : "Underglow"]);
+    const zone = hwSelect(effectsCard, "Lighting zone", "area", areaItems, area);
+    zone.onchange = () => {
+      const next = Number(zone.value);
+      zone.value = area;
+      navigate(async () => {
+        area = next;
+        await hardwareRender();
+      });
+    };
+    if (area === 1) hwStrip(effectsCard);
+    const base = state.base;
+    const modeItems = Array.from({ length: board.effects[area] }, (_, i) => [i, "L" + (i + 1)]);
+    const effect = hwSelect(effectsCard, "Effect", "effect", modeItems, base[1]);
+    effect.parentElement.classList.add("hw-native-choice");
+    const modes = hwNode("div", effectsCard, undefined, "hw-effect-grid");
+    modes.setAttribute("role", "group");
+    modes.setAttribute("aria-label", "Lighting effect");
+    for (const [value, title] of modeItems) {
+      const btn = hwButton(modes, title, () => selectValue(effect, value));
+      btn.dataset.mode = value;
+    }
+    const powerItems = state.dual
+      ? [
+          [0, "Off"],
+          [1, "Lower LEDs"],
+          [2, "Upper LEDs"],
+          [3, "Upper and lower LEDs"],
+        ]
+      : [
+          [0, "Off"],
+          [1, "On"],
+        ];
+    const bank = hwSelect(lightCard, "LED power", "hwPower", powerItems, base[0]);
+    bank.parentElement.classList.add("hw-native-choice");
+    const switches = hwNode("div", lightCard, undefined, "hw-toggle-group");
+    switches.setAttribute("role", "group");
+    switches.setAttribute("aria-label", "LED power");
+    for (const [bit, title] of state.dual
+      ? [
+          [2, "Upper LEDs"],
+          [1, "Lower LEDs"],
+        ]
+      : [[1, "Underglow LEDs"]]) {
+      const btn = hwButton(switches, title, () => {
+        const mask = Number(bank.value);
+        selectValue(bank, state.dual && hardwareBanksLinked ? (mask & bit ? 0 : 3) : mask ^ bit);
+      });
+      btn.dataset.bit = bit;
+    }
+    if (state.dual) {
+      const linked = hwButton(lightCard, "Link LED banks", () => {
+        hardwareBanksLinked = !hardwareBanksLinked;
+        linked.setAttribute("aria-pressed", String(hardwareBanksLinked));
+      });
+      linked.title = "Switch both banks together";
+      linked.setAttribute("aria-pressed", String(hardwareBanksLinked));
+    }
+    const brightness = hwRange(lightCard, "Brightness", "brightness", base[2]);
+    const visibility = hwNode("p", lightCard, undefined, "hw-visibility");
+    const speed = hwRange(effectsCard, "Animation speed", "speed", base[3]);
+    const direction = hwSelect(
+      effectsCard,
+      "Direction",
+      "hwDirection",
+      [
+        [0, "Forward"],
+        [1, "Reverse"],
+      ],
+      base[4],
+    );
+    const slots = Array.from({ length: 8 }, (_, i) => [i, "Color " + (i + 1)]);
+    const slot = hwSelect(colorCard, "Palette slot", "hwSlot", slots, base[5]);
+    slot.parentElement.classList.add("hw-native-choice");
+    const colors = hwNode("div", colorCard, undefined, "hw-swatches");
+    colors.setAttribute("role", "group");
+    colors.setAttribute("aria-label", "Active effect color");
+    const paletteColor = (i) => "#" + hwHex(state.palette.slice(i * 4, i * 4 + 3).reverse());
+    const paletteChanges = new Map();
+    const colorAt = (i) => paletteChanges.get(i) ?? paletteColor(i);
+    for (const [i, title] of slots) {
+      const btn = hwButton(colors, "", () => selectValue(slot, i));
+      btn.className = "hw-swatch";
+      btn.value = i;
+      btn.setAttribute("aria-label", title);
+      btn.title = title;
+    }
+    const picker = hwColor(colorCard, "Active color", "hwPaletteColor", colorAt(+slot.value));
+    const controls = [bank, effect, brightness, speed, direction, slot];
+    function selectValue(input, value) {
+      input.value = value;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    function repaint() {
+      for (const btn of modes.children)
+        btn.setAttribute("aria-pressed", String(btn.dataset.mode === effect.value));
+      for (const btn of switches.children)
+        btn.setAttribute("aria-pressed", String(Boolean(Number(bank.value) & Number(btn.dataset.bit))));
+      for (const btn of colors.children) {
+        const i = Number(btn.value),
+          hex = colorAt(i),
+          rainbow = hex === "#000000" && i === 0;
+        btn.style.setProperty(
+          "--swatch-fill",
+          rainbow ? "linear-gradient(110deg,#da4e70,#ffa636,#55bf85,#507dec,#b26be6)" : hex,
+        );
+        btn.setAttribute("aria-pressed", String(btn.value === slot.value));
+        btn.title = rainbow ? "Rainbow" : "Color " + (i + 1) + " · " + hex.toUpperCase();
+      }
+      visibility.textContent =
+        Number(bank.value) === 0
+          ? "LED power is off. Enable a bank to see this zone."
+          : Number(brightness.value) === 0
+            ? "Brightness is at zero. Raise it to see the LEDs."
+            : (state.dual
+                ? Number(bank.value) === 3
+                  ? "Both banks on"
+                  : Number(bank.value) === 2
+                    ? "Upper LEDs on"
+                    : "Lower LEDs on"
+                : "Underglow on") +
+              " · " +
+              brightness.value +
+              "% brightness";
+    }
+    function stageBase() {
+      const desired = controls.map((el) => Number(el.value));
+      if (slot.value !== picker.dataset.slot) {
+        picker.dataset.slot = slot.value;
+        picker.value = colorAt(+slot.value);
+        picker.syncHex();
+      }
+      repaint();
+      addChange(
+        "base",
+        desired.some((v, i) => v !== base[i]),
+        async () => {
+          await api("hw_light_base", { original: base, values: desired });
+          recordDelta(["lighting", String(area), "base"], base, desired);
+          state.base.splice(0, 6, ...desired);
+        },
+      );
+    }
+    controls.forEach((el) => el.addEventListener("change", stageBase));
+    brightness.addEventListener("input", repaint);
+    picker.dataset.slot = slot.value;
+    picker.onchange = () => {
+      picker.syncHex();
+      const i = +slot.value;
+      if (picker.value === paletteColor(i)) paletteChanges.delete(i);
+      else paletteChanges.set(i, picker.value);
+      repaint();
+      addChange("palette", paletteChanges.size > 0, async () => {
+        for (const [idx, color] of paletteChanges) {
+          await api("hw_light_palette", { slot: idx, color, original: state.palette });
+          const previous = state.palette.slice();
+          state.palette.splice(
+            idx * 4,
+            3,
+            ...color
+              .slice(1)
+              .match(/../g)
+              .map((v) => parseInt(v, 16))
+              .reverse(),
+          );
+          recordDelta(["lighting", String(area), "palette"], previous, state.palette);
+          paletteChanges.delete(idx);
+        }
+      });
+    };
+    repaint();
+    hwNode(
+      "p",
+      colorCard,
+      "Choose a swatch to use it immediately. Edit its color with the picker or hex field.",
+      "hint",
+    );
+    const advancedColor = hwNode("details", colorCard);
+    hwNode("summary", advancedColor, "Color correction");
+    const correction = hwColor(advancedColor, "RGB balance", "hwCorrection", "#" + hwHex(state.correction));
+    correction.onchange = () => {
+      const color = correction.value;
+      correction.syncHex();
+      addChange("correction", color !== "#" + hwHex(state.correction), async () => {
+        await api("hw_light_correction", { color, original: state.correction });
+        const previous = state.correction;
+        state.correction = color
+          .slice(1)
+          .match(/../g)
+          .map((v) => parseInt(v, 16));
+        recordDelta(["lighting", String(area), "correction"], previous, state.correction);
+      });
+    };
+    if (area === 1) {
+      const led = hwSelect(
+        paintCard,
+        "Strip LED",
+        "hwLed",
+        Array.from({ length: 38 }, (_, i) => [i, "LED " + (i + 1)]),
+        hardwareStripLed,
+      );
+      led.onchange = () => {
+        const next = +led.value;
+        led.value = hardwareStripLed;
+        navigate(async () => {
+          hardwareStripLed = next;
+          await hardwareRender();
+        });
+      };
+    }
+    const target =
+      area === 1
+        ? "LED " + (hardwareStripLed + 1)
+        : positions.length === 1
+          ? physical()
+          : positions.length + " keys";
+    const overrides = () => (area === 1 ? [state.custom] : Object.values(state.overrides));
+    const mixed = new Set(overrides()).size > 1;
+    const choices = [
+      [0, "Follow lighting effect"],
+      [1, "Use custom color"],
+    ];
+    if (mixed) choices.unshift([-1, "Mixed colors"]);
+    const paintMode = hwSelect(
+      paintCard,
+      target,
+      "hwOverride",
+      choices,
+      mixed ? -1 : state.custom === null ? 0 : 1,
+    );
+    const paint = hwColor(paintCard, "Override color", "hwPaintColor", state.custom || "#ffffff");
+    paintMode.disabled = area === 0 && !positions.length;
+    paint.disabled = paintMode.disabled;
+    paint.nextElementSibling.disabled = paint.disabled;
+    const paintHint = hwNode("p", paintCard, undefined, "hint");
+    const paintHelp = () => {
+      paintHint.textContent = paintMode.disabled
+        ? "Select at least one key on the keyboard to paint it."
+        : paintMode.value === "0"
+          ? "Pick a color to override the effect on " + target + "."
+          : paintMode.value === "1"
+            ? "This selection uses its own color. Choose Follow lighting effect to clear the override."
+            : "The selected keys use different colors.";
+    };
+    function stagePaint() {
+      const color = paintMode.value === "1" ? paint.value : null;
+      paintHelp();
+      addChange("paint", paintMode.value !== "-1" && overrides().some((v) => v !== color), async () => {
+        if (area === 1) {
+          await api("hw_led", { led: hardwareStripLed, color, original: state.custom });
+          recordDelta(["lighting", "1", "custom", String(hardwareStripLed)], state.custom, color);
+        }
+        else await applySelected(state.overrides, color, "hw_led", "color");
+        state.custom = color;
+      });
+    }
+    paintMode.onchange = stagePaint;
+    paint.onchange = () => {
+      paint.syncHex();
+      paintMode.value = "1";
+      stagePaint();
+    };
+    paintHelp();
+    hwButton(paintCard, "Clear zone overrides…", () =>
+      navigate(async () => {
+        if (!window.confirm("Clear all custom colors in this zone and let its effect color every LED?"))
+          return;
+        const count = await api("hw_light_clear", { confirmed: true });
+        await hardwareRender();
+        notice(count + " custom color overrides cleared");
+      }),
+    );
+    const sync = hwCard(form, "RGB sync", true),
+      syncApp = hwNode("a", sync, "Open EchoRGB");
+    syncApp.href = "https://lighting.xsyd.top/";
+    syncApp.target = "_blank";
+    syncApp.rel = "noopener noreferrer";
+  } else {
+    const controls = hwCard(form, "Keyboard controls");
+    const choices = {
+      system: [
+        "Operating system",
+        [
+          [0, "Windows"],
+          [1, "macOS"],
+        ],
+      ],
+      shake: [
+        "Switch stabilization",
+        [
+          [1, "On"],
+          [0, "Off"],
+        ],
+      ],
+      sleep: ["Lighting sleep", hwSleepMinutes.map((m) => [m, m ? m + " min" : "Never"])],
+      rate: ["USB polling", state.rates.map((v) => [v, hwRateNames[v]])],
+    };
+    for (const [name, [title, items]] of Object.entries(choices)) {
+      if (!items.some(([v]) => v === state[name])) items.push([state[name], String(state[name])]);
+      const el = hwSelect(controls, title, "hw-" + name, items, state[name]);
+      el.onchange = () => {
+        const value = Number(el.value);
+        addChange(name, value !== state[name], async () => {
+          if (name === "rate") pendingRate = value;
+          await api("hw_global", { name, value, original: state[name] });
+          state[name] = value;
+          if (name === "rate") pendingRate = null;
+          if (name === "system") {
+            board.shortcutKeys = await api("shortcuts");
+            showShortcuts();
+          }
+        });
+      };
+    }
+    const switches = hwCard(form, "Magnetic switch");
+    const switchItems = hwPresets(state.presets),
+      currentPresets = Object.values(state.switches);
+    const mixed = new Set(currentPresets).size > 1;
+    if (mixed) switchItems.unshift(["mixed", "Mixed switch presets"]);
+    const switchSelect = hwSelect(
+      switches,
+      positions.length === 1 ? physical() : positions.length + " keys selected",
+      "hwSwitch",
+      switchItems,
+      mixed ? "mixed" : state.axisRaw,
+    );
+    switchSelect.disabled = !positions.length;
+    switchSelect.onchange = () => {
+      const value = switchSelect.value;
+      addChange("switch", value !== "mixed" && Object.values(state.switches).some((s) => s !== value), () =>
+        applySelected(state.switches, value, "hw_switch", "preset"),
+      );
+    };
+    hwNode(
+      "p",
+      switches,
+      "Choose the installed switch from the SU66 Max catalog. Calibrate after changing the physical switch.",
+      "hint",
+    );
+    const calibration = hwCard(form, "Switch calibration");
+    const line = hwNode(
+      "p",
+      calibration,
+      state.calibrating
+        ? "Press each installed key fully and release it."
+        : "Press every installed key through its full travel during calibration.",
+      "hint",
+    );
+    hwButton(calibration, state.calibrating ? "Finish calibration" : "Start calibration", () =>
+      navigate(async () => {
+        if (
+          !state.calibrating &&
+          !window.confirm(
+            "Start calibration for the whole keyboard? Release all keys first, then press each installed key fully and release it. Finish calibration here.",
+          )
+        )
+          return;
+        await api("hw_calibration", { enter: !state.calibrating });
+        draft = {};
+        await hardwareRender();
+        notice(state.calibrating ? "Calibration finished" : "Calibration started");
+        if (state.calibrating)
+          document.querySelectorAll(".key[data-calibrated-new]").forEach((el) => {
+            el.style.removeProperty("outline");
+            delete el.dataset.calibratedNew;
+          });
+      }),
+    );
+    if (state.calibrating) {
+      const update = async () => {
+        if (!board || tab !== "device" || generation !== hardwareView) return;
+        try {
+          const report = await api("hw_calibration_status");
+          if (generation !== hardwareView || tab !== "device") return;
+          const states = Object.values(report.status);
+          const fresh = states.filter((v) => v === 2).length,
+            stored = states.filter((v) => v === 1).length;
+          line.textContent =
+            fresh +
+            " new · " +
+            stored +
+            " previously calibrated · " +
+            (states.length - fresh - stored) +
+            " uncalibrated. " +
+            physical() +
+            " reads " +
+            (report.travel / 1000).toFixed(3) +
+            " mm, ADC " +
+            report.adc +
+            ".";
+          document.querySelectorAll(".key").forEach((el) => {
+            const state = report.status[el.dataset.pos];
+            if (state === 2) {
+              el.style.outline = "2px solid #4dca8c";
+              el.dataset.calibratedNew = "true";
+            }
+          });
+          hardwareCalibrationTimer = setTimeout(update, 350);
+        } catch (e) {
+          notice(e.message);
+        }
+      };
+      hardwareCalibrationTimer = setTimeout(update, 100);
+    }
+    if (pendingRate !== null) {
+      const verified = state.rate === pendingRate;
+      notice(
+        verified
+          ? "Polling rate verified after USB reconnect"
+          : "USB reconnected. The requested polling rate differs from the current setting.",
+      );
+      pendingRate = null;
+    }
+    const firmware = hwCard(form, "Firmware");
+    hwNode(
+      "p",
+      firmware,
+      "Installed " +
+        board.firmware +
+        ". In the updater, select SU66 Max, then Firmware to choose an online release or a local binary.",
+      "hint",
+    );
+    const updater = hwNode("a", firmware, "Open official firmware updater");
+    updater.href = "https://hub.xsyd.top/";
+    updater.target = "_blank";
+    updater.rel = "noopener noreferrer";
+    const restore = hwNode("details", form);
+    restore.className = "hw-card hw-wide";
+    hwNode("summary", restore, "Restore factory settings");
+    const scope = hwSelect(
+      restore,
+      "Reset scope",
+      "hwScope",
+      [
+        [0, "Entire keyboard"],
+        [1, "Switch calibration"],
+        [2, "Actuation and Rapid Trigger"],
+        [3, "Lighting"],
+        [4, "Key mappings"],
+        [5, "Advanced keys"],
+        [6, "Macros"],
+        [7, "Switch presets"],
+      ],
+      0,
+    );
+    hwNode(
+      "p",
+      restore,
+      "Back up the affected profiles before resetting. Calibration and device-wide preferences must be set up again after a reset that clears them.",
+      "hint",
+    );
+    hwButton(restore, "Restore defaults…", () =>
+      navigate(async () => {
+        const meaning = scope.selectedOptions[0].text;
+        if (window.prompt('Type RESET to restore defaults for "' + meaning + '".') !== "RESET") return;
+        await api("hw_reset", { scope: Number(scope.value), confirmation: "RESET" });
+        draft = {};
+        offline("Factory reset acknowledged. Reconnecting to the keyboard.");
+      }),
+    );
+  }
+}

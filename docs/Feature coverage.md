@@ -1,0 +1,77 @@
+# SU66 Max feature coverage
+
+Switchboard configures the Everglide SU66 Max through its wired USB interface.
+This comparison uses the connected keyboard, SparkLink's deployed November 27, 2026 web driver and Wootility v5.4.3.
+
+## What the keyboard reports
+
+| Device property | Direct USB read |
+| --- | --- |
+| Identity | SU66 Max, USB `1CA6:3009`, SparkLink board `00300009` |
+| Versions | Application firmware `0.1.3.0`, configuration protocol `1.3.0.0` |
+| Layout and storage | 66 switch positions, four onboard profiles, 16 macro slots |
+| Hall-effect resolution | 0.001 mm setting increments within the installed switch's travel |
+| Lighting | 20 main-zone effect slots, dual LED banks, five underglow effect slots and 38 underglow LEDs |
+| Polling choices | 250, 500, 1,000, 2,000, 4,000 and 8,000 Hz |
+| Feature flags | Magnetic switches, wired USB and RGB |
+
+## Controls in the web app
+
+| Area | What you can do |
+| --- | --- |
+| Selection | Select one key, a group, WASD or the whole board, then invert or clear the selection. |
+| Actuation Point | Set the fixed trigger depth and top/bottom dead zones for the selected keys. Fixed actuation and reset use one linked depth on this firmware. |
+| Rapid Trigger | Select continuous or interval triggering and set the initial actuation, upward release distance and downward re-press distance. |
+| Input Tester | Watch the selected keycap and spring move with the measured depth. The trace shows four seconds of travel, with gaps when sampling pauses. Pressed keys are highlighted on the map. |
+| Remap | Edit the base layer and three Fn layers with ordinary keys, Ctrl/Shift/Alt/Win combinations, media, mouse, keyboard-control, profile, lighting and macro assignments. |
+| Advanced Keys | Configure Dynamic Keystroke, Multi-Point Trigger, Mod Tap, Toggle, End Trigger, SOCD and Rapid Switch. The four SOCD choices are last-input priority, first-key priority, second-key priority and neutral output. |
+| Macros | Record or edit key-down and key-up events, delays, repetitions and playback behavior, then bind a slot to a key. |
+| RGB Settings | Set effects, brightness, speed, direction, palette, color correction and custom colors for the key backlight or underglow. The key backlight's upper/lower banks have separate power controls. |
+| Device Settings | Configure polling rate, Windows/Mac layout, shake optimization, lighting sleep, switch presets and calibration, or request a scoped factory reset. |
+| Profiles | Switch or rename onboard profiles, undo or redo supported edits, and export or import Switchboard and SparkLink profile files. |
+
+The local switch catalogue includes 77 manufacturer entries from four groups for this board.
+Switchboard's native v2 backup includes the current Windows or macOS keymap's four layers, per-key tuning and switch presets, advanced bindings, RGB and macros.
+SparkLink files include both OS keymaps.
+Existing v1 Switchboard files preserve the installed switch presets when restored.
+Calibration is specific to the physical keyboard.
+Restoring a different preset asks for confirmation and marks only the affected switches for recalibration.
+
+## What was tested
+
+- Chrome connected to the physical SU66 Max, populated all 66 positions and read the active profile.
+- On this PC, Chrome received about 59 selected-key travel readings and 30 RGB frames per second with the editor visible, up from 9 and about 2 respectively.
+  Repeated RGB colors depend on the active onboard effect.
+- Chrome checks covered moving between keys by arrow key, live actuation previews during a slider drag, reduced motion, and layouts from 320 to 1440 pixels wide.
+- Hardware write-and-readback tests covered fixed actuation and linked reset, Rapid Trigger, an Fn2 remap, RGB brightness, Mod Tap with undo/redo and a recorded two-step macro.
+- On both lighting zones, a browser test changed brightness, selected an effect and palette slot, edited the color, applied and cleared an individual LED override, and reread the saved values after a page reload.
+- The L1 effect returned the selected RGB value in the board's live frame; optical LED brightness was not measured.
+- Profile shortcuts come from the active onboard keymap.
+- Simulated-device tests switched OS layouts between remap reads and writes, restored changed presets from both file types, and checked that a v1 file preserved the installed presets.
+- Both native Switchboard and SparkLink profile files went through export/import tests against the connected device.
+- The remaining editors have different levels of verification.
+  Factory reset, a full manual calibration, firmware flashing and public cloud sharing were outside those tests.
+
+The current SparkLink driver checks the **configuration protocol version** to enable continuous RT (1.3.0.0), shake optimization (1.2.1.0), mouse outputs in DKS (1.1.3.0), Rapid Switch (1.0.9.0) and mouse remapping (1.0.7.0).
+This board passes all five version gates.
+The deployed advanced-key editor offers seven modes and has no Turbo editor. [SparkLink adapter](https://hub.xsyd.top/keyboard/js/tooltip-JtOcB_Tv.js) · [advanced-key panel](https://hub.xsyd.top/keyboard/js/advanced-key-Dy-2gaNL.js)
+
+In a fresh Chrome session on this PC, SparkLink Hub's **Add Device** action timed out after five seconds while requesting its online device catalogue.
+The browser had yet to offer a keyboard chooser.
+In a separate diagnostic session with a longer request limit, the catalogue loaded and the official driver supplied the matching SU66 Max USB filter.
+Switchboard obtained the same keyboard's identity and settings directly over USB.
+
+## Vendor services and hardware differences
+
+- **Firmware** opens the official SparkLink updater, which offers online releases and a local `.bin` flow.
+  Bootloader enforcement of cryptographic signatures remains unverified. [SparkLink Hub](https://hub.xsyd.top/) · [firmware panel](https://hub.xsyd.top/keyboard/js/firmware-CLuftrOw.js)
+- **SparkLink account and cloud sync** open the vendor service.
+  Local profile files work offline.
+  A real share code was not published during testing. [SparkLink configuration panel](https://hub.xsyd.top/keyboard/js/config-CIARzVS7.js)
+- **EchoRGB** opens the separate SparkLink lighting application. [EchoRGB](https://lighting.xsyd.top/)
+- **Onboard lighting effects** use SU66 Max firmware animations.
+  Their numbers identify effect slots.
+  The unit answered the dual-bank power query, while separate upper/lower color configuration queries timed out.
+- **Gamepad output and analog curves** require a gamepad interface.
+  This SU66 Max reports no onboard gamepad, so Wooting's Xbox/DirectInput profiles are unavailable.
+  Tachyon mode and Wootility profile files are also specific to Wooting devices. [Wooting gamepad documentation](https://help.wooting.io/article/100-how-to-change-your-keyboard-gamepad-mode) · [Wootility](https://wootility.io/)

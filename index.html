@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#191a1b">
+  <title>Switchboard | SU66 Max</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23191a1b'/%3E%3Crect x='4' y='9' width='32' height='22' rx='3' fill='none' stroke='%23f1f2f4' stroke-width='2.5'/%3E%3Ctext x='20' y='26' text-anchor='middle' font-family='Arial' font-size='18' font-weight='bold' font-style='italic' fill='%23ffd457'%3ES%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="motion.css">
+</head>
+<body data-view="quick">
+  <!-- Tabler Icons
+MIT License
+
+Copyright (c) 2020-2026 Paweł Kuna
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="i-adjustments" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M4 10a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+  <path d="M6 4v4" />
+  <path d="M6 12v8" />
+  <path d="M10 16a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+  <path d="M12 4v10" />
+  <path d="M12 18v2" />
+  <path d="M16 7a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+  <path d="M18 4v1" />
+  <path d="M18 9v11" /></symbol><symbol id="i-arrows-up-down" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M7 3l0 18" />
+  <path d="M10 6l-3 -3l-3 3" />
+  <path d="M20 18l-3 3l-3 -3" />
+  <path d="M17 21l0 -18" /></symbol><symbol id="i-arrows-vertical" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M8 7l4 -4l4 4" />
+  <path d="M8 17l4 4l4 -4" />
+  <path d="M12 3l0 18" /></symbol><symbol id="i-bulb" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7" />
+  <path d="M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3" />
+  <path d="M9.7 17l4.6 0" /></symbol><symbol id="i-device-gamepad" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M2 8a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2l0 -8" />
+  <path d="M6 12h4m-2 -2v4" />
+  <path d="M15 11l0 .01" />
+  <path d="M18 13l0 .01" /></symbol><symbol id="i-help" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" />
+  <path d="M12 17l0 .01" />
+  <path d="M12 13.5a1.5 1.5 0 0 1 1 -1.5a2.6 2.6 0 1 0 -3 -4" /></symbol><symbol id="i-keyboard" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M2 8a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2l0 -8" />
+  <path d="M6 10l0 .01" />
+  <path d="M10 10l0 .01" />
+  <path d="M14 10l0 .01" />
+  <path d="M18 10l0 .01" />
+  <path d="M6 14l0 .01" />
+  <path d="M18 14l0 .01" />
+  <path d="M10 14l4 .01" /></symbol><symbol id="i-layout-grid-add" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M4 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" />
+  <path d="M14 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" />
+  <path d="M4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" />
+  <path d="M14 17h6m-3 -3v6" /></symbol><symbol id="i-layout-sidebar" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12" />
+  <path d="M9 4l0 16" /></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4" />
+  <path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4" /></symbol><symbol id="i-settings" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065" />
+  <path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /></symbol><symbol id="i-stack-2" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M12 4l-8 4l8 4l8 -4l-8 -4" />
+  <path d="M4 12l8 4l8 -4" />
+  <path d="M4 16l8 4l8 -4" /></symbol><symbol id="i-timeline-event" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M10 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+  <path d="M10 20h-6" />
+  <path d="M14 20h6" />
+  <path d="M12 15l-2 -2h-3a1 1 0 0 1 -1 -1v-8a1 1 0 0 1 1 -1h10a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-3l-2 2" /></symbol><symbol id="i-x" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M18 6l-12 12" />
+  <path d="M6 6l12 12" /></symbol></svg>
+  <a class="skip" href="#workspace">Skip to keyboard settings</a>
+  <div class="app">
+    <aside class="rail" aria-label="Application tools">
+      <div class="brand" title="Switchboard" aria-label="Switchboard"><span class="brand-mark">S</span><span class="brand-name" aria-hidden="true">Switchboard</span></div>
+      <button type="button" id="railKeyboard" class="rail-button current" title="Keyboard configuration"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-keyboard"></use></svg><span>Keyboard</span></button>
+      <button type="button" id="railDevice" class="rail-button" title="Device settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"></use></svg><span>Device</span></button>
+      <button type="button" id="railHelp" class="rail-button" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"></use></svg><span>Help</span></button>
+    </aside>
+
+    <aside class="sidebar" id="sidebar" aria-label="Configuration menu">
+      <div class="sidehead"><strong>Switchboard</strong>
+        <button type="button" class="icon-button" id="collapseNav" aria-label="Collapse navigation" title="Collapse navigation"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-sidebar"></use></svg></button>
+      </div>
+      <div class="device-card">
+        <div class="device-art"><canvas id="deviceMini" width="100" height="56" aria-hidden="true"></canvas></div>
+        <div><small>Everglide</small><strong>SU66 Max</strong></div>
+      </div>
+      <nav aria-label="Keyboard configuration">
+        <div class="nav-group">
+          <h2>Profiles</h2>
+          <button type="button" data-tab="quick" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-adjustments"></use></svg><span>Quick Settings</span></button>
+          <button type="button" data-tab="profiles" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-grid-add"></use></svg><span>My Profiles</span></button>
+        </div>
+        <div class="nav-group">
+          <h2>Key settings</h2>
+          <button type="button" data-tab="tuning" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrows-vertical"></use></svg><span>Actuation Point</span></button>
+          <button type="button" data-tab="rt" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrows-up-down"></use></svg><span>Rapid Trigger</span></button>
+          <button type="button" data-tab="lighting" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bulb"></use></svg><span>RGB Settings</span></button>
+          <button type="button" data-tab="remap" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-keyboard"></use></svg><span>Remap</span></button>
+          <button type="button" data-tab="advanced" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-stack-2"></use></svg><span>Advanced Keys</span></button>
+          <button type="button" data-tab="gamepad" aria-pressed="false" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-device-gamepad"></use></svg><span>Gamepad</span></button>
+          <button type="button" data-tab="macros" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-timeline-event"></use></svg><span>Macros</span></button>
+        </div>
+        <div class="nav-group">
+          <h2>Device</h2>
+          <button type="button" data-tab="device" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"></use></svg><span>Device Settings</span></button>
+          <button type="button" data-tab="tester" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-keyboard"></use></svg><span>Input Tester</span></button>
+        </div>
+      </nav>
+      <div class="connection">
+        <span id="status" class="status" role="status">Looking for keyboard</span>
+        <small id="firmware"></small>
+      </div>
+    </aside>
+    <button type="button" id="menuShade" aria-label="Close navigation" hidden></button>
+
+    <main id="workspace" tabindex="-1">
+      <header class="toolbar">
+        <button type="button" id="expandNav" class="icon-button" aria-label="Show navigation" title="Show navigation"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-sidebar"></use></svg></button>
+        <div class="profile">
+          <span class="profile-icon" id="slotNumber" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="#i-keyboard"></use></svg></span>
+          <label class="profile-detail"><span>Active onboard profile</span><select id="profile" disabled><option>Waiting for keyboard</option></select></label>
+          <kbd id="profileShortcut" title="Keyboard shortcut for this profile" hidden></kbd>
+        </div>
+        <div class="primary-actions">
+          <span id="saveStatus" role="status" aria-live="polite" data-state="offline">Connecting</span>
+          <button type="button" id="undo" class="icon-button" disabled title="Undo last profile edit" aria-label="Undo last profile edit">↶</button>
+          <button type="button" id="redo" class="icon-button" disabled title="Redo profile edit" aria-label="Redo profile edit">↷</button>
+          <button type="button" id="reload" class="icon-button" title="Reload settings from keyboard" aria-label="Reload settings from keyboard"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"></use></svg></button>
+          <button type="button" id="apply" hidden disabled>Retry save</button>
+        </div>
+      </header>
+
+      <section class="offline-panel" id="offlinePanel" aria-labelledby="offlineTitle" hidden>
+        <span class="offline-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="#i-keyboard"></use></svg></span>
+        <h1 id="offlineTitle">Connect your SU66 Max</h1>
+        <p id="offlineReason"></p>
+        <p>Plug the keyboard in with a USB data cable and close any other keyboard editors. Switchboard will reconnect automatically.</p>
+        <button id="retryConnection" type="button">Check connection</button>
+      </section>
+      <section id="stage" aria-label="Physical keyboard layout">
+        <div class="board-scroll"><div id="keyboard" aria-label="Choose keys"><div class="waiting">Reading keyboard layout…</div></div></div>
+        <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
+      </section>
+
+      <div class="section-top">
+        <h1 id="panelTitle">Quick Settings</h1>
+        <div class="selection" aria-label="Key selection tools">
+          <button type="button" id="touchSelect" aria-pressed="false">Multi-select</button>
+          <button type="button" id="selectAll">Select all keys</button>
+          <button type="button" id="selectWasd">WASD</button>
+          <button type="button" id="invertSelection">Invert</button>
+          <button type="button" id="clearSelection">Clear</button>
+        </div>
+      </div>
+      <div id="profileSlots" class="profile-slots" role="group" aria-label="Onboard profile slots" hidden></div>
+      <div class="panels">
+        <section class="panel editor" aria-labelledby="panelTitle">
+          <div class="editor-context"><span id="scope" class="chip"></span></div>
+          <div id="fields"></div>
+          <div class="message-line"><span id="message" role="status" aria-live="polite">Connecting to the keyboard…</span></div>
+        </section>
+        <section class="panel meter" aria-labelledby="travelTitle">
+          <div class="panelhead"><h2 id="travelTitle">Key travel</h2><span class="signal" id="signal">Idle</span></div>
+          <div class="motion-stage">
+            <div class="motion-head"><span id="graphKey">Selected key</span><span id="motionContact"></span></div>
+            <canvas id="motionSwitch" aria-hidden="true"></canvas>
+          </div>
+          <div class="motion-readout"><div class="reading"><strong id="travel">--</strong><span>mm</span></div><div class="motion-reference"><span id="motionThreshold"></span><span id="motionRange"></span></div></div>
+          <canvas id="graph" aria-label="Measured travel of the selected key over the last four seconds"></canvas>
+          <div class="graphfoot"><span>Last 4 seconds</span></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="helpDialog" aria-labelledby="helpTitle">
+    <div class="panelhead"><h2 id="helpTitle">Using Switchboard</h2><button type="button" id="closeHelp" class="icon-button" aria-label="Close help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg></button></div>
+    <h3>Select and edit keys</h3>
+    <p>Click a key on the map. Hold Ctrl or Shift while clicking to select more keys. With a keyboard, Tab to the map, move with the arrow keys and press Enter to select.</p>
+    <h3>Onboard profiles</h3>
+    <p>The profile picker switches the active slot on the keyboard. Its number also appears in the toolbar.</p>
+    <dl id="profileShortcuts" hidden></dl>
+    <h3>USB connection</h3>
+    <p>Connect the SU66 Max with a USB data cable and keep the local Switchboard launcher running. If the keyboard stops responding, close other keyboard configuration tools and reconnect the cable.</p>
+  </dialog>
+  <script src="motion.js"></script>
+  <script src="studio.js"></script>
+  <script src="advanced.js"></script>
+  <script src="hardware.js"></script>
+  <script src="vendor-profile.js"></script>
+  <script src="shell.js"></script>
+</body>
+</html>

@@ -1,0 +1,1156 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const names = new Map(
+  Object.entries({
+    40: "Enter",
+    41: "Esc",
+    42: "Backspace",
+    43: "Tab",
+    44: "Space",
+    45: "-",
+    46: "=",
+    47: "[",
+    48: "]",
+    49: "\\",
+    51: ";",
+    52: "'",
+    53: "`",
+    54: ",",
+    55: ".",
+    56: "/",
+    57: "Caps",
+    70: "PrtSc",
+    71: "ScrLk",
+    72: "Pause",
+    73: "Insert",
+    74: "Home",
+    75: "PgUp",
+    76: "Del",
+    77: "End",
+    78: "PgDn",
+    79: "→",
+    80: "←",
+    81: "↓",
+    82: "↑",
+    224: "L Ctrl",
+    225: "L Shift",
+    226: "L Alt",
+    227: "Win",
+    228: "R Ctrl",
+    229: "R Shift",
+    230: "R Alt",
+    231: "R Win",
+    61697: "Fn",
+  }).map(([code, name]) => [Number(code), name]),
+);
+for (let i = 0; i < 26; i++) names.set(4 + i, String.fromCharCode(65 + i));
+for (let i = 0; i < 10; i++) names.set(30 + i, String((i + 1) % 10));
+for (let i = 0; i < 12; i++) {
+  names.set(58 + i, "F" + (1 + i));
+  names.set(104 + i, "F" + (13 + i));
+}
+const mods = ["Ctrl", "Shift", "Alt", "Win"];
+function label(code) {
+  if (names.has(code)) return names.get(code);
+  if (code >= 0x1100 && code <= 0x1fff && names.has(code & 255)) {
+    return [...mods.filter((_, i) => code & (1 << (i + 8))), names.get(code & 255)].join(" + ");
+  }
+  return "HID " + code;
+}
+const units = {
+  42: 2,
+  43: 1.5,
+  49: 1.5,
+  57: 1.75,
+  40: 2.25,
+  225: 2,
+  229: 1,
+  224: 1.25,
+  226: 1.25,
+  227: 1.25,
+  44: 2,
+};
+const extras = {
+  0: "Disabled",
+  1: "Pass through",
+  50: "Non-US #",
+  83: "Num Lock",
+  84: "Numpad /",
+  85: "Numpad *",
+  86: "Numpad -",
+  87: "Numpad +",
+  88: "Numpad Enter",
+  99: "Numpad .",
+  100: "Non-US \\",
+  101: "Menu",
+  102: "Power",
+  103: "Numpad =",
+  8425: "Volume up",
+  8426: "Volume down",
+  8418: "Mute",
+  8397: "Play / pause",
+  8373: "Next track",
+  8374: "Previous track",
+  62215: "Toggle keyboard lighting",
+  62208: "Next lighting effect",
+  62210: "Brightness up",
+  62211: "Brightness down",
+  62212: "Increase effect speed",
+  62213: "Decrease effect speed",
+  16640: "Left mouse button",
+  16896: "Right mouse button",
+  17152: "Middle mouse button",
+  61957: "Activate profile 1",
+  61958: "Activate profile 2",
+  61959: "Activate profile 3",
+  61960: "Activate profile 4",
+  61953: "Windows layout",
+  61954: "Mac layout",
+  61697: "Fn 1",
+  61698: "Fn 2",
+  61699: "Fn 3",
+};
+Object.entries(extras).forEach(([n, s]) => names.set(+n, s));
+for (let i = 0; i < 10; i++) names.set(89 + i, "Numpad " + ((i + 1) % 10));
+const titles = {
+  quick: "Quick Settings",
+  tuning: "Actuation Point",
+  rt: "Rapid Trigger",
+  remap: "Remap",
+  lighting: "RGB Settings",
+  advanced: "Advanced Keys",
+  macros: "Macros",
+  device: "Keyboard Settings",
+  profiles: "My Profiles",
+  gamepad: "Gamepad",
+  tester: "Input Tester",
+};
+let board = null,
+  key = [2, 2, 26],
+  tab = "quick",
+  area = 0,
+  original = "",
+  draft = {},
+  busy = false;
+let layer = 0,
+  remapSystem = null,
+  selection = new Set(["2-2"]),
+  snapshots = {},
+  layerMap = {},
+  lastFrame = 0;
+const keyTabs = new Set(["quick", "tuning", "rt", "remap", "advanced"]);
+const bulkTab = () =>
+  ["quick", "tuning", "rt", "remap", "device"].includes(tab) || (tab === "lighting" && area === 0);
+const posId = (k) => k[0] + "-" + k[1];
+const selectedKeys = () => board?.keys.filter((k) => selection.has(posId(k))) || [];
+const profileLabel = (i) => {
+  const n = board.names?.[i];
+  return !n || /^配置[一二三四]$/.test(n) ? "Profile " + (i + 1) : i + 1 + " · " + n;
+};
+let context = 0,
+  travelSettings = null,
+  lastConnect = 0,
+  autoReason = "";
+const undoLog = [],
+  redoLog = [];
+let pendingHistory = null,
+  recordingHistory = true;
+let editDeltas = [];
+function recordDelta(path, before, after, system = null) {
+  if (recordingHistory && busy && JSON.stringify(before) !== JSON.stringify(after)) {
+    editDeltas.push({ path, before: structuredClone(before), after: structuredClone(after), system });
+  }
+}
+function pushHistory(entry) {
+  undoLog.push(entry);
+  if (undoLog.length > 8) undoLog.shift();
+  redoLog.length = 0;
+}
+const profileEdits = new Set([
+  "save",
+  "advanced_save",
+  "hw_light_clear",
+  "profile_import",
+]);
+const bytes = (hex) => Uint8Array.from(hex.match(/../g), (pair) => parseInt(pair, 16));
+const u16 = (p, n) => p[n] | (p[n + 1] << 8);
+const changed = () => Object.keys(draft).length > 0;
+const physical = () =>
+  key[2] === 44
+    ? { 4: "Left space", 6: "Center space", 8: "Right space" }[key[1]] || "Space"
+    : label(key[2]);
+const options = (entries) => entries.map(([v, n]) => new Option(n, v));
+function notice(text) {
+  $("message").textContent = text;
+}
+let saveTimer,
+  saving = false,
+  saveError = "",
+  activeJob = null;
+function editorValid() {
+  return !$("fields").querySelector(":invalid") && (!["advanced", "macros"].includes(tab) || editorReady());
+}
+function scheduleSave(delay = 240) {
+  clearTimeout(saveTimer);
+  saveError = "";
+  syncControls();
+  if (changed() && editorValid()) {
+    saveTimer = setTimeout(() => {
+      if (!busy && board && changed() && editorValid()) job(saveEdits);
+    }, delay);
+  }
+}
+function showShortcuts() {
+  board.shortcuts = {};
+  for (const [slot, fn, code, col] of board.shortcutKeys || []) {
+    const name =
+      code === 44 ? { 4: "Left space", 6: "Center space", 8: "Right space" }[col] || "Space" : label(code);
+    (board.shortcuts[slot] ||= []).push(["", "Fn + ", "Fn 2 + ", "Fn 3 + "][fn] + name);
+  }
+  window.refreshShell?.();
+}
+function syncControls() {
+  const state = !board
+    ? "offline"
+    : saving
+      ? "saving"
+      : saveError
+        ? "error"
+        : changed()
+          ? "pending"
+          : "saved";
+  const status = $("saveStatus");
+  if (status) {
+    status.dataset.state = state;
+    const text = {
+      offline: "Offline",
+      saving: "Saving…",
+      error: "Couldn’t save",
+      pending: "Editing",
+      saved: "On keyboard",
+    }[state];
+    if (status.textContent !== text) status.textContent = text;
+    status.title = saveError || text;
+  }
+  $("apply").disabled = busy || !board || !changed() || !editorValid();
+  $("profile").disabled = busy || !board;
+  $("chooseKey").disabled = busy || !board;
+  $("fields").inert = busy || !board;
+  $("keyboard").inert = busy || !board;
+  document.querySelector("nav").inert = busy || !board;
+  $("apply").hidden = !saveError || !changed();
+  for (const id of ["selectAll", "selectWasd", "invertSelection", "clearSelection"])
+    if ($(id)) $(id).disabled = busy || !board || !bulkTab();
+  if ($("reload")) $("reload").disabled = busy || !board;
+  for (const [id, items] of [
+    ["undo", undoLog],
+    ["redo", redoLog],
+  ]) {
+    $(id).disabled = busy || !board || changed() || items.at(-1)?.slot !== board.profile;
+  }
+}
+function resetGraph() {
+  travelSettings = null;
+  window.travelMotion?.reset();
+}
+function readTravelSettings(raw) {
+  const p = bytes(raw);
+  travelSettings = {
+    max: u16(p, 23),
+    mode: p[4],
+    actuation: u16(p, 5),
+    first: u16(p, 9),
+    label: physical(),
+  };
+}
+function reportTravel(depth, pressed) {
+  if (!travelSettings?.max) return;
+  const { mode, max, label } = travelSettings;
+  const field = (draft.mode ?? mode) === 0 ? "actuation" : "first";
+  const edited = draft[field];
+  const threshold =
+    Number.isInteger(edited) && edited >= board.minimum && edited <= max ? edited : travelSettings[field];
+  const preview = threshold !== travelSettings[field] || (draft.mode ?? mode) !== mode;
+  window.travelMotion?.sample({ time: performance.now(), depth, pressed, label, max, threshold, preview });
+}
+function offline(message) {
+  clearTimeout(saveTimer);
+  saveError = "";
+  board = null;
+  original = "";
+  draft = {};
+  context++;
+  undoLog.length = 0;
+  redoLog.length = 0;
+  pendingHistory = null;
+  $("status").textContent = "Keyboard offline";
+  $("status").className = "status";
+  $("keyboard").innerHTML = '<div class="waiting"></div>';
+  $("keyboard").firstChild.textContent = message;
+  $("keyCount").textContent = "";
+  $("firmware").textContent = "";
+  $("profile").replaceChildren(new Option("Waiting for keyboard"));
+  $("scope").textContent = "";
+  $("selected").textContent = "Reconnecting automatically";
+  $("fields").replaceChildren();
+  notice(message);
+  resetGraph();
+  syncControls();
+}
+async function api(action, more = {}) {
+  const version = context;
+  const background = ["sample", "hw_frame", "tester", "telemetry", "hw_calibration_status"].includes(
+    action,
+  );
+  if (busy && recordingHistory && profileEdits.has(action) && !pendingHistory) {
+    pendingHistory = await api("profile_export");
+  }
+  const data = {
+    session: board?.session,
+    profile: board?.profile,
+    row: key[0],
+    col: key[1],
+    target: tab,
+    area,
+    layer,
+    ...more,
+  };
+  let reply;
+  try {
+    const response = await fetch("/api", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Switchboard": "1" },
+      body: JSON.stringify({ action, data }),
+    });
+    reply = await response.json();
+  } catch {
+    const message = "Local USB service is offline. Open Switchboard.exe to reconnect.";
+    if (!background || version === context) offline(message);
+    throw Error(message);
+  }
+  if (reply.error) {
+    if (background && version !== context) throw Error(reply.error);
+    if (reply.offline || reply.refresh) {
+      if (reply.refresh) autoReason = reply.error;
+      offline(reply.error);
+    }
+    throw Error(reply.error);
+  }
+  return reply.value;
+}
+async function job(task) {
+  if (busy) return;
+  const focused = document.activeElement;
+  const focusTab = tab;
+  const refocus = focused?.closest("#keyboard, #fields");
+  busy = true;
+  editDeltas = [];
+  let finish;
+  activeJob = new Promise((resolve) => {
+    finish = resolve;
+  });
+  context++;
+  syncControls();
+  try {
+    await task();
+  } catch (e) {
+    notice(e.message);
+  } finally {
+    if (pendingHistory && board) {
+      const before = pendingHistory;
+      pendingHistory = null;
+      try {
+        const after = await api("profile_export");
+        if (after.sourceSlot === before.sourceSlot && JSON.stringify(before) !== JSON.stringify(after)) {
+          pushHistory({ slot: before.sourceSlot, before, after });
+        }
+      } catch (e) {
+        notice(e.message);
+      }
+    } else if (board && editDeltas.length) pushHistory({ slot: board.profile, edits: editDeltas });
+    editDeltas = [];
+    busy = false;
+    syncControls();
+    if (refocus && tab === focusTab && document.activeElement === document.body) {
+      const control = focused.isConnected ? focused : focused.id ? $(focused.id) : null;
+      control?.focus({ preventScroll: true });
+    }
+    finish();
+    activeJob = null;
+  }
+}
+function layout() {
+  const root = $("keyboard");
+  root.replaceChildren();
+  const picker = $("chooseKey");
+  picker.replaceChildren(new Option("Choose a key…", ""));
+  for (let row = 1; row <= 5; row++) {
+    const line = document.createElement("div");
+    line.className = "keyrow";
+    root.append(line);
+    for (const entry of board.keys.filter((k) => k[0] === row)) {
+      const [, col, code] = entry,
+        button = document.createElement("button");
+      button.className = "key" + (code < 30 || (code >= 30 && code <= 39) ? "" : " mod");
+      button.style.setProperty("--units", units[code] || 1);
+      const text = code === 44 ? { 4: "Space L", 6: "Space", 8: "Space R" }[col] || "Space" : label(code);
+      button.textContent = text;
+      button.title = text + " · row " + row + ", column " + col;
+      button.dataset.legend = text;
+      button.dataset.pos = row + "-" + col;
+      picker.add(new Option(text, button.dataset.pos));
+      button.onclick = (event) =>
+        navigate(async () => {
+          const id = posId(entry);
+          if (
+            bulkTab() &&
+            (event.ctrlKey ||
+              event.metaKey ||
+              event.shiftKey ||
+              $("touchSelect")?.getAttribute("aria-pressed") === "true")
+          ) {
+            if (selection.has(id)) selection.delete(id);
+            else selection.add(id);
+          } else {
+            selection = new Set([id]);
+          }
+          key = selection.has(id) || !selection.size ? entry : selectedKeys()[0];
+          resetGraph();
+          await read();
+        });
+      line.append(button);
+    }
+  }
+}
+$("chooseKey").onchange = (event) => {
+  const picker = event.currentTarget;
+  const cap = $("keyboard").querySelector('[data-pos="' + picker.value + '"]');
+  if (cap) cap.click();
+  picker.value = "";
+};
+$("keyboard").addEventListener("keydown", (event) => {
+  const cap = event.target.closest(".key");
+  if (!cap || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key))
+    return;
+  event.preventDefault();
+  const row = cap.parentElement;
+  let next;
+  if (event.key === "ArrowLeft") next = cap.previousElementSibling;
+  else if (event.key === "ArrowRight") next = cap.nextElementSibling;
+  else if (event.key === "Home") next = row.firstElementChild;
+  else if (event.key === "End") next = row.lastElementChild;
+  else {
+    const adjacent = event.key === "ArrowUp" ? row.previousElementSibling : row.nextElementSibling;
+    const center = (el) => {
+      const box = el.getBoundingClientRect();
+      return box.left + box.width / 2;
+    };
+    const x = center(cap);
+    if (adjacent)
+      next = [...adjacent.children].reduce((a, b) =>
+        Math.abs(center(a) - x) <= Math.abs(center(b) - x) ? a : b,
+      );
+  }
+  if (next) {
+    const previous = $("keyboard").querySelector('.key[tabindex="0"]');
+    if (previous) previous.tabIndex = -1;
+    next.tabIndex = 0;
+    next.focus();
+  }
+});
+function highlight() {
+  document.querySelectorAll(".key").forEach((b) => {
+    const active = selection.has(b.dataset.pos);
+    b.classList.toggle("selected", active);
+    b.setAttribute("aria-pressed", active);
+    b.tabIndex = b.dataset.pos === posId(key) ? 0 : -1;
+    b.classList.remove("pressed");
+    const physicalKey = board.keys.find((k) => posId(k) === b.dataset.pos),
+      mapped = layerMap[b.dataset.pos];
+    if (tab === "remap" && mapped) {
+      b.textContent = mapped[0] === 1 ? "·" : label(mapped[0]);
+      b.title = label(physicalKey[2]) + " → " + label(mapped[0]);
+    } else {
+      b.textContent = b.dataset.legend;
+      b.title = b.dataset.legend;
+    }
+  });
+  $("selected").textContent =
+    selection.size === 1 ? physical() + " selected" : selection.size + " keys selected";
+}
+async function connect() {
+  await job(async () => {
+    lastConnect = Date.now();
+    board = await api("connect");
+    for (const group of Object.values(board.groups))
+      for (const [c, name] of Object.entries(group)) names.set(+c, name);
+    showShortcuts();
+    key = board.keys.find((k) => k[0] === key[0] && k[1] === key[1]) || board.keys[0];
+    $("profile").replaceChildren(
+      ...options(Array.from({ length: board.count }, (_, i) => [i, profileLabel(i)])),
+    );
+    $("profile").value = board.profile;
+    $("status").textContent = "Connected via USB";
+    $("status").className = "status on";
+    $("keyCount").textContent = board.keys.length + " switch positions";
+    $("firmware").textContent = "Firmware " + board.firmware;
+    layout();
+    resetGraph();
+    await read();
+    if (autoReason) {
+      notice(autoReason + " Settings reloaded.");
+      autoReason = "";
+    }
+  });
+}
+async function navigate(task) {
+  if (busy) await activeJob;
+  if (!board || busy) return;
+  clearTimeout(saveTimer);
+  if (changed()) {
+    if (editorValid()) {
+      await job(saveEdits);
+      if (!board || changed() || saveError) return;
+    } else if (!window.confirm("Discard this unfinished edit?")) return;
+  }
+  return job(task);
+}
+async function read() {
+  clearTimeout(saveTimer);
+  saveError = "";
+  draft = {};
+  original = "";
+  snapshots = {};
+  $("fields").replaceChildren();
+  if (!bulkTab() && selection.size !== 1) selection = new Set([posId(key)]);
+  if (tab === "remap") {
+    const current = await api("layer", { withSystem: true });
+    layerMap = current.mapping;
+    remapSystem = current.system;
+  }
+  highlight();
+  document
+    .querySelectorAll("nav button")
+    .forEach((b) => b.setAttribute("aria-pressed", b.dataset.tab === tab));
+  $("panelTitle").textContent = titles[tab];
+  $("scope").textContent = keyTabs.has(tab)
+    ? selection.size === 1
+      ? physical()
+      : selection.size + " keys"
+    : "";
+  notice("Read from keyboard");
+  if (tab === "remap") $("scope").textContent += remapSystem === 1 ? " · macOS" : " · Windows";
+  if (tab === "advanced") return await advancedRender();
+  if (tab === "macros") return await macroRender();
+  if (tab === "lighting" || tab === "device") return await hardwareRender();
+  if (tab === "profiles") return profilesPanel();
+  if (tab === "tester") {
+    readTravelSettings(await api("read", { target: "tuning" }));
+    const live = document.createElement("output");
+    live.id = "pressedKeys";
+    $("fields").append(live);
+    hint("Press keys to see which ones are down. Select a key on the layout to follow its travel.");
+    return;
+  }
+  if (tab === "gamepad") {
+    $("fields").textContent = board.gamepad
+      ? "This firmware advertises a gamepad interface."
+      : "Firmware " +
+        board.firmware +
+        " reports no onboard gamepad. Xbox controller output and Wooting analog curves are unavailable on this SU66 Max.";
+    return;
+  }
+  if (!selection.size) {
+    $("fields").textContent = "Select one or more keys on the keyboard to edit their settings.";
+    return;
+  }
+  snapshots = await api("snapshot", {
+    system: remapSystem,
+    target: tab === "remap" ? "remap" : "tuning",
+    positions: selectedKeys().map((k) => k.slice(0, 2)),
+  });
+  original = snapshots[posId(key)];
+  if (tab !== "remap") readTravelSettings(original);
+  render();
+}
+function field(name) {
+  const div = document.createElement("div"),
+    text = document.createElement("label");
+  div.className = "field";
+  text.textContent = name;
+  div.append(text);
+  $("fields").append(div);
+  return [div, text];
+}
+function selectField(name, id, items, selected, change) {
+  const [row, text] = field(name),
+    input = document.createElement("select");
+  input.id = id;
+  text.htmlFor = id;
+  input.replaceChildren(...options(items));
+  input.value = selected;
+  input.onchange = () => change(Number(input.value));
+  row.append(input);
+}
+function update(field, value, initial, commit = true) {
+  if (value === initial) delete draft[field];
+  else draft[field] = value;
+  clearTimeout(saveTimer);
+  saveError = "";
+  if (commit) scheduleSave();
+  else syncControls();
+}
+function mixedValue(offset, size = 2) {
+  const values = Object.values(snapshots).map((raw) =>
+    size === 1 ? bytes(raw)[offset] : u16(bytes(raw), offset),
+  );
+  return values.every((v) => v === values[0]) ? values[0] : null;
+}
+function numeric(name, id, initial, min, max, scale, unit) {
+  const [row, text] = field(name),
+    slider = document.createElement("input"),
+    box = document.createElement("input");
+  text.htmlFor = id;
+  box.id = id;
+  slider.id = id + "-slider";
+  slider.type = "range";
+  box.type = "number";
+  box.required = true;
+  for (const input of [slider, box]) {
+    input.min = min / scale;
+    input.max = max / scale;
+    input.step = 1 / scale;
+    const v = Object.hasOwn(draft, id) ? draft[id] : initial;
+    input.value = v == null ? (input === slider ? min / scale : "") : v / scale;
+  }
+  if (initial === null) {
+    box.placeholder = "Mixed";
+    box.required = false;
+  }
+  slider.setAttribute("aria-label", name + " slider");
+  const change = (input) => {
+    const raw = input.valueAsNumber * scale,
+      value = input.validity.valid && Number.isFinite(raw) ? Math.round(raw) : null;
+    if (input === slider) box.value = slider.value;
+    else if (box.validity.valid) slider.value = box.value;
+    if (value === null && initial === null && input.validity.valid) {
+      delete draft[id];
+      syncControls();
+    } else update(id, value, initial, false);
+  };
+  slider.oninput = () => change(slider);
+  box.oninput = () => change(box);
+  box.onchange = slider.onchange = () => scheduleSave();
+  box.onkeydown = (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      box.blur();
+      scheduleSave(0);
+    }
+  };
+  const suffix = document.createElement("span");
+  suffix.className = "unit";
+  suffix.textContent = unit;
+  row.append(slider, box, suffix);
+}
+function render() {
+  const p = bytes(original);
+  $("fields").replaceChildren();
+  if (tab !== "remap") {
+    const initial = mixedValue(4, 1),
+      mode = draft.mode ?? initial;
+    const max = Math.min(...Object.values(snapshots).map((raw) => u16(bytes(raw), 23))),
+      min = board.minimum;
+    if (max < min) {
+      $("fields").textContent = "This selection includes a position without a configured travel range.";
+      return;
+    }
+    if (tab !== "tuning") {
+      const modes = [
+        [0, "Fixed actuation"],
+        [1, "Rapid Trigger"],
+        [2, "Interval Rapid Trigger"],
+      ];
+      if (initial === null) modes.unshift([-1, "Mixed modes"]);
+      selectField("Trigger mode", "mode", modes, mode ?? -1, (value) => {
+        const restoreFocus = document.activeElement === $("mode");
+        if (value === -1) delete draft.mode;
+        else update("mode", value, initial);
+        render();
+        if (restoreFocus) $("mode").focus({ preventScroll: true });
+      });
+    }
+    const controls = [];
+    if (["tuning", "quick"].includes(tab) && mode !== 1 && mode !== 2)
+      controls.push([
+        mode === null ? "Fixed-mode actuation and reset" : "Actuation and reset point",
+        "actuation",
+        5,
+      ]);
+    if (tab === "tuning" && mode !== 0) controls.push(["Rapid Trigger first actuation", "first", 9]);
+    if (tab === "rt" || (tab === "quick" && mode !== 0))
+      controls.push(
+        ["First actuation", "first", 9],
+        ["Re-press distance", "press", 11],
+        ["Release distance", "release", 13],
+      );
+    if (tab === "tuning") controls.push(["Top dead zone", "top", 15], ["Bottom dead zone", "bottom", 17]);
+    for (const [name, id, offset] of controls)
+      numeric(name, id, mixedValue(offset), offset >= 15 ? 0 : min, max, 1000, "mm");
+    if (tab === "quick") {
+      const host = $("fields"),
+        card = (heading) => {
+          const section = document.createElement("section");
+          section.className = "quick-card";
+          const h = document.createElement("h2");
+          h.textContent = heading;
+          section.append(h);
+          return section;
+        };
+      const activation = card("Actuation Point"),
+        rapid = card("Rapid Trigger");
+      const trigger = $("actuation") || $("first"),
+        modeSelector = $("mode");
+      if (trigger) activation.append(trigger.closest(".field"));
+      if (modeSelector) rapid.append(modeSelector.closest(".field"));
+      for (const id of ["press", "release", "first"])
+        if ($(id) && !activation.contains($(id))) rapid.append($(id).closest(".field"));
+      if (mode === 0) {
+        const desc = document.createElement("p");
+        desc.className = "hint";
+        desc.textContent = "Enable Rapid Trigger to set independent re-press and release distances.";
+        rapid.append(desc);
+      }
+      host.replaceChildren(activation, rapid);
+    }
+    if (tab === "rt" && mode === 0)
+      hint("Rapid Trigger distances take effect when you enable a Rapid Trigger mode.");
+  } else if (tab === "remap") {
+    selectField(
+      "Layer",
+      "layer",
+      [
+        [0, "Base layer"],
+        [1, "Fn 1"],
+        [2, "Fn 2"],
+        [3, "Fn 3"],
+      ],
+      layer,
+      (v) => {
+        $("layer").value = layer;
+        navigate(async () => {
+          layer = v;
+          await read();
+        });
+      },
+    );
+    const current = mixedValue(5),
+      [row, text] = field("Assignment");
+    const sel = document.createElement("select");
+    sel.id = "code";
+    text.htmlFor = "code";
+    row.append(sel);
+    const special = new Set(Object.values(board.groups).flatMap((group) => Object.keys(group).map(Number)));
+    const base = [...new Set([...names.keys(), ...board.factoryCodes])]
+      .filter((c) => !special.has(c))
+      .sort((a, b) => a - b);
+    const groups = {
+      "Keyboard keys": Object.fromEntries(base.map((c) => [c, label(c)])),
+      ...board.groups,
+    };
+    if (current === null) sel.add(new Option("Mixed assignments", ""));
+    else if (!names.has(current)) sel.add(new Option(label(current), current));
+    for (const [name, entries] of Object.entries(groups)) {
+      const group = document.createElement("optgroup");
+      group.label = name;
+      for (const [c, n] of Object.entries(entries)) group.append(new Option(n, c));
+      sel.append(group);
+    }
+    sel.value = draft.code ?? current ?? "";
+    sel.onchange = () => update("code", Number(sel.value), current);
+    const chord = document.createElement("details"),
+      summary = document.createElement("summary");
+    summary.textContent = "Modifier combination";
+    chord.append(summary);
+    $("fields").append(chord);
+    const modifierRow = document.createElement("div");
+    modifierRow.className = "chord";
+    chord.append(modifierRow);
+    const source = draft.code ?? current ?? 0,
+      isChord = source >= 0x1100 && source <= 0x1fff;
+    const toggles = mods.map((name, i) => {
+      const tag = document.createElement("label"),
+        box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = isChord && Boolean(source & (1 << (i + 8)));
+      tag.append(box, document.createTextNode(name));
+      modifierRow.append(tag);
+      return box;
+    });
+    const ordinary = document.createElement("select");
+    ordinary.setAttribute("aria-label", "Combination key");
+    ordinary.replaceChildren(...options(base.filter((c) => c >= 4 && c <= 115).map((c) => [c, label(c)])));
+    ordinary.value = isChord ? source & 255 : key[2] >= 4 && key[2] <= 115 ? key[2] : 4;
+    modifierRow.append(ordinary);
+    const chordButton = document.createElement("button");
+    chordButton.type = "button";
+    chordButton.textContent = "Use combination";
+    modifierRow.append(chordButton);
+    const check = () => {
+      chordButton.disabled = !toggles.some((box) => box.checked);
+    };
+    toggles.forEach((box) => (box.oninput = check));
+    check();
+    chordButton.onclick = () => {
+      const mask = toggles.reduce((value, box, i) => (box.checked ? value | (1 << i) : value), 0);
+      const code = 0x1000 | (mask << 8) | Number(ordinary.value);
+      if (!Array.from(sel.options).some((opt) => opt.value === String(code)))
+        sel.add(new Option(label(code), code));
+      sel.value = code;
+      update("code", code, current);
+    };
+    if (selection.size === 1) {
+      const def = layerMap[posId(key)][1];
+      actionButton("Use factory assignment · " + label(def), () => {
+        update("code", def, current);
+        render();
+      });
+    }
+  }
+  syncControls();
+}
+function actionButton(text, fn) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = text;
+  b.onclick = fn;
+  $("fields").append(b);
+  return b;
+}
+function hint(text) {
+  const p = document.createElement("p");
+  p.className = "hint";
+  p.textContent = text;
+  $("fields").append(p);
+}
+async function importWithSwitchConsent(action, data) {
+  const result = await api(action, data);
+  if (!result.confirmSwitches) return result;
+  const count = Object.keys(result.confirmSwitches).length;
+  if (
+    !window.confirm(
+      "Restore different switch presets on " +
+        count +
+        " keys? You will need to recalibrate those switches in Device Settings.",
+    )
+  )
+    return null;
+  const restored = await api(action, { ...data, confirmedSwitches: result.confirmSwitches });
+  if (restored.confirmSwitches)
+    throw Error("The switch presets changed during confirmation. Import the file again.");
+  return restored;
+}
+function downloadProfile(backup, suffix = "") {
+  const file = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = "SU66-Profile-" + (board.profile + 1) + suffix + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}
+function profilesPanel() {
+  $("fields").replaceChildren();
+  const [row, text] = field("Profile name"),
+    name = document.createElement("input");
+  name.id = "profileName";
+  text.htmlFor = name.id;
+  name.value = board.names[board.profile] || "";
+  name.maxLength = 32;
+  name.required = true;
+  row.append(name);
+  name.oninput = () => {
+    const value = name.value.trim();
+    name.setCustomValidity(
+      !value || new TextEncoder().encode(value).length > 32 ? "Use a name of 1 to 32 UTF-8 bytes." : "",
+    );
+    update("name", value, board.names[board.profile], false);
+  };
+  name.onchange = () => scheduleSave();
+  name.onkeydown = (event) => {
+    if (event.key === "Enter") name.blur();
+  };
+  hint(
+    "This file saves the current Windows or macOS keymap, Hall-effect settings, advanced bindings, RGB and macros. Choose Export SparkLink file below to back up both keymaps.",
+  );
+  actionButton("Export profile", () =>
+    navigate(async () => {
+      notice("Reading settings from the keyboard…");
+      downloadProfile(await api("profile_export"));
+      notice("Profile exported");
+    }),
+  );
+  const upload = document.createElement("input");
+  upload.type = "file";
+  upload.accept = ".json,application/json";
+  upload.hidden = true;
+  $("fields").append(upload);
+  actionButton("Import profile…", () => upload.click());
+  upload.onchange = () =>
+    navigate(async () => {
+      const file = upload.files[0];
+      if (!file) return;
+      if (file.size > 500000) throw Error("Choose a Switchboard profile smaller than 500 KB.");
+      const backup = JSON.parse(await file.text());
+      if (
+        !window.confirm(
+          "Import " +
+            file.name +
+            " into " +
+            profileLabel(board.profile) +
+            " and replace the included macro slots? Switchboard will download a backup first.",
+        )
+      ) {
+        upload.value = "";
+        return;
+      }
+      downloadProfile(await api("profile_export"), "-before-import");
+      const result = await importWithSwitchConsent("profile_import", { backup });
+      if (!result) {
+        notice("Import canceled");
+        return;
+      }
+      if (!result.ok) {
+        if (result.recovery) downloadProfile(result.recovery, "-recovery");
+        throw Error(result.error);
+      }
+      const latest = await api("connect");
+      board = latest;
+      showShortcuts();
+      for (const option of $("profile").options) option.textContent = profileLabel(+option.value);
+      await read();
+      notice("Imported settings verified on keyboard");
+    });
+  if (typeof appendVendorProfiles === "function") appendVendorProfiles($("fields"));
+  const cloud = document.createElement("a");
+  cloud.textContent = "Open SparkLink account and cloud library";
+  cloud.href = "https://hub.xsyd.top/";
+  cloud.target = "_blank";
+  cloud.rel = "noopener noreferrer";
+  $("fields").append(cloud);
+}
+async function tick() {
+  const version = context,
+    start = performance.now();
+  let interval = 1000 / 60;
+  try {
+    if (document.hidden) {
+      interval = 150;
+      return;
+    }
+    if (!board) {
+      interval = 150;
+      if (!busy && Date.now() - lastConnect > 2200) await connect();
+      return;
+    }
+    if (busy) return;
+
+    const visible = (element) => {
+      const bounds = element?.getBoundingClientRect();
+      return Boolean(
+        bounds && bounds.width && bounds.height && bounds.bottom > 0 && bounds.top < innerHeight,
+      );
+    };
+    const travel = Boolean(travelSettings?.max) && visible(document.querySelector(".meter"));
+    const keysVisible = visible($("keyboard"));
+    const tester = tab === "tester" && (keysVisible || travel || visible($("pressedKeys")));
+    const zone = visible($("hwStrip")) ? 1 : keysVisible && tab !== "tester" ? 0 : null;
+    const inputsVisible = travel || tester;
+    if (!inputsVisible) interval = zone === null ? 100 : 1000 / 30;
+    if (!inputsVisible && zone === null) {
+      if (start - (tick.lastHeartbeat ?? -Infinity) < 750) return;
+      tick.lastHeartbeat = start;
+    }
+    const frameDue = zone !== null && (!inputsVisible || start - lastFrame >= 31);
+    const { depth, scan, frame } = await api("telemetry", {
+      travel,
+      scan: tester,
+      frameZone: frameDue ? zone : null,
+    });
+    if (version !== context || !board || busy || document.hidden) return;
+    if (depth !== null) reportTravel(depth, scan ? scan[posId(key)][1] : null);
+    if (scan && $("pressedKeys")) {
+      const down = [];
+      for (const cap of document.querySelectorAll(".key")) {
+        const [travel, pressed] = scan[cap.dataset.pos];
+        cap.classList.toggle("pressed", pressed);
+        const title = cap.textContent + " · " + (travel / 1000).toFixed(3) + " mm";
+        if (cap.title !== title) cap.title = title;
+        if (pressed) down.push(cap.textContent);
+      }
+      const message = down.length ? "Pressed · " + down.join(" + ") : "All keys released";
+      if ($("pressedKeys").textContent !== message) $("pressedKeys").textContent = message;
+    }
+    if (frame) {
+      lastFrame = start;
+      await hardwareFrame(frame);
+    }
+  } catch (e) {
+    if (version === context || !board) notice(e.message);
+    interval = 150;
+  } finally {
+    // One request in flight. Deduct USB/HTTP time from the sample period.
+    setTimeout(tick, Math.max(4, interval - (performance.now() - start)));
+  }
+}
+async function saveEdits() {
+  clearTimeout(saveTimer);
+  if (!board || !changed() || !editorValid()) return;
+  saving = true;
+  saveError = "";
+  syncControls();
+  try {
+    if (tab === "advanced") await advancedApply();
+    else if (tab === "macros") await macroApply();
+    else if (tab === "lighting" || tab === "device") await hardwareCommit();
+    else if (tab === "profiles") {
+      const oldName = board.names[board.profile];
+      board.names = await api("rename", { name: draft.name, originalName: oldName });
+      recordDelta(["name"], oldName, board.names[board.profile]);
+      for (const option of $("profile").options) option.textContent = profileLabel(+option.value);
+      delete draft.name;
+      window.refreshShell?.();
+      notice("Profile name saved");
+    } else {
+      const target = tab === "remap" ? "remap" : "tuning";
+      const verified = await api("save_selection", {
+        target,
+        system: remapSystem,
+        returnVerified: true,
+        originals: snapshots,
+        changes: { ...draft },
+      });
+      for (const [pos, after] of Object.entries(verified)) {
+        const before = bytes(snapshots[pos]);
+        const kept = bytes(after);
+        if (target === "remap") recordDelta(["layers", layer, pos], u16(before, 5), u16(kept, 5), remapSystem);
+        else {
+          const tuning = (p) => [p[4], ...[5, 7, 9, 11, 13, 15, 17].map((offset) => u16(p, offset))];
+          recordDelta(["keys", pos], tuning(before), tuning(kept));
+        }
+      }
+      const done = Object.keys(verified).length;
+      if (target === "remap") {
+        board.shortcutKeys = await api("shortcuts");
+        showShortcuts();
+      }
+      await read();
+      notice(done > 1 ? "Saved to " + done + " keys" : "Saved to keyboard");
+    }
+  } catch (error) {
+    saveError = error.message;
+    throw error;
+  } finally {
+    saving = false;
+    syncControls();
+  }
+}
+$("apply").onclick = () => job(saveEdits);
+document.querySelectorAll("nav [data-tab]").forEach(
+  (b) =>
+    (b.onclick = () => {
+      if (tab !== b.dataset.tab)
+        navigate(async () => {
+          tab = b.dataset.tab;
+          resetGraph();
+          await read();
+        });
+    }),
+);
+$("profile").onchange = () => {
+  const slot = Number($("profile").value);
+  $("profile").value = board.profile;
+  navigate(async () => {
+    board.profile = await api("profile", { slot });
+    board.shortcutKeys = await api("shortcuts");
+    showShortcuts();
+    undoLog.length = 0;
+    redoLog.length = 0;
+    $("profile").value = board.profile;
+    resetGraph();
+    await read();
+  });
+};
+async function replay(from, to, backward) {
+  const entry = from.at(-1);
+  if (!entry) return;
+  recordingHistory = false;
+  try {
+    const current = await api("profile_export");
+    let desired = backward ? entry.before : entry.after;
+    let matches = true;
+    if (entry.edits) {
+      desired = structuredClone(current);
+      for (const edit of backward ? entry.edits.slice().reverse() : entry.edits) {
+        const parent = edit.path.slice(0, -1).reduce((part, index) => part[index], desired);
+        const key = edit.path.at(-1);
+        const expected = backward ? edit.after : edit.before;
+        if ((edit.system !== null && edit.system !== current.system) || JSON.stringify(parent[key]) !== JSON.stringify(expected)) {
+          matches = false;
+          break;
+        }
+        parent[key] = backward ? edit.before : edit.after;
+      }
+    } else matches = JSON.stringify(current) === JSON.stringify(backward ? entry.after : entry.before);
+    if (!matches) {
+      undoLog.length = 0;
+      redoLog.length = 0;
+      throw Error("The profile changed outside this edit history. Reload the current keyboard settings.");
+    }
+    const result = await importWithSwitchConsent("profile_import", {
+      backup: desired, expected: current,
+    });
+    if (!result) return;
+    if (!result.ok) {
+      downloadProfile(result.recovery, "-recovery");
+      throw Error(result.error);
+    }
+    to.push(from.pop());
+    board = await api("connect");
+    showShortcuts();
+    for (const option of $("profile").options) option.textContent = profileLabel(+option.value);
+    await read();
+    notice(backward ? "Profile edit undone and verified" : "Profile edit restored and verified");
+  } finally {
+    recordingHistory = true;
+  }
+}
+$("undo").onclick = () => job(() => replay(undoLog, redoLog, true));
+$("redo").onclick = () => job(() => replay(redoLog, undoLog, false));
+function selectSet(entries) {
+  navigate(async () => {
+    selection = new Set(entries.map(posId));
+    key = entries[0] || key;
+    resetGraph();
+    await read();
+  });
+}
+$("selectAll").onclick = () => selectSet(board.keys);
+$("selectWasd").onclick = () => selectSet(board.keys.filter((k) => [26, 4, 22, 7].includes(k[2])));
+$("invertSelection").onclick = () => selectSet(board.keys.filter((k) => !selection.has(posId(k))));
+$("clearSelection").onclick = () => selectSet([]);
+$("reload").onclick = () => {
+  if (saveError && changed()) {
+    if (window.confirm("Discard the failed edit and reload the keyboard settings?")) job(read);
+  } else navigate(read);
+};
+window.addEventListener("DOMContentLoaded", async () => {
+  await connect();
+  tick();
+});
+setInterval(() => fetch("/alive").catch(() => {}), 30000);
+window.addEventListener("beforeunload", (event) => {
+  if (changed() || saving) {
+    event.preventDefault();
+    event.returnValue = "";
+  }
+});
