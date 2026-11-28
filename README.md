@@ -21,8 +21,9 @@ This is an independent project for that board.
 
 1. Plug the **SU66 Max** into a USB data port and open the live configurator in a current desktop Chrome or Edge browser.
 2. Click **Choose keyboard**, select **SU66 Max** in the browser prompt, then click **Connect**.
-3. Pick an onboard profile in the top bar and make an edit.
-   Release a slider or press Enter in a number field to save it to the keyboard.
+3. Pick an onboard profile in the top bar, open **Quick Settings**, and click a key on the map.
+4. Under **First actuation**, enter the distance you want and press Enter, or move the slider and release it.
+   **Saved to keyboard** confirms the edit.
 
 If the chooser is empty, check the cable and close other keyboard utilities that have the device open.
 Compatibility with the original **SU66 (non-Max)** is unverified.
@@ -30,10 +31,16 @@ Compatibility with the original **SU66 (non-Max)** is unverified.
 ## On the keyboard
 
 **Actuation and Rapid Trigger.**
-Select a key, WASD or a group on the map.
-The Rapid Trigger view puts the re-press distance in the top left of each key and the release distance in the bottom right.
-When the distances match, the map prints the value once.
-Use **Split sensitivity** to edit them separately.
+To tune your movement keys together, click **WASD** below the map in Quick Settings.
+The **Applies to** label shows which keys you’re editing.
+If their actuation distances differ, the field shows **Mixed** and the current range.
+Entering a distance applies it to every selected key.
+
+Switch the map from **Live RGB** to **Actuation** to see how far each key travels before it registers.
+Click a key and choose **Select matching** to select the other keys with the same setting.
+On the **Re-press + release** map, the top-left number is the re-press distance in millimeters.
+A second number at the bottom right appears when the release distance differs.
+Turn on **Separate press and release** to edit the two distances independently.
 
 ![Rapid Trigger editor showing per-key distances on the physical layout, sensitivity controls and a live key-travel trace](docs/images/rapid-trigger.png)
 
