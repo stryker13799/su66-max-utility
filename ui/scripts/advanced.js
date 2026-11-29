@@ -199,8 +199,43 @@ function newBinding(mode) {
 function templateOutput(code, mode) {
   return (code >= 4 && code <= 115) || (mode !== 5 && code >= 224 && code <= 230) ? code : null;
 }
+const advancedBadges = ["", "DKS", "MPT", "MT", "TGL", "END", "SOCD", "RS"];
+const advancedGuides = {
+  1: "Dynamic Keystroke (DKS): Trigger up to 4 actions at different points of a single press and release—for example, walk slowly on a shallow press (↓ 1) and sprint on a deep press (↓ 2). Check the boxes to tap at a point or hold across stages.",
+  2: "Multi-Point Trigger (MPT): Fires up to 3 different outputs in order as you press past each depth threshold.",
+  3: "Mod Tap (MT): Tap the key quickly for one output (like Esc or Space) or hold it longer than the Hold threshold for a modifier (like Ctrl or Shift).",
+  4: "Toggle Key (TGL): Press once to keep an output held down continuously, then press again to release it—handy for crouch, sprint, or auto-run.",
+  5: "End Trigger (END): Sends one output when pressed and a second output when the key rebounds/releases, great for rhythm games or quick-swap combos.",
+  6: "SOCD / Snappy Tappy: Resolves simultaneous opposing directional keys (like A and D). Last input prioritizes your newest strafe immediately; Neutral cancels both outputs when held together.",
+  7: "Rapid Switch / Rappy Snappy: Compares two keys continuously and outputs whichever one is pressed deeper—release pressure slightly on one key to switch immediately to the other.",
+};
+const socdPriorityHelp = [
+  "Last input (Snappy Tappy): Pressing the second key overrides the first immediately, then resumes the first when released.",
+  "Selected key priority: This key always wins whenever both keys are held at once.",
+  "Partner key priority: The partner key always wins whenever both keys are held at once.",
+  "Neutral: Holding both keys cancels both outputs until one is released.",
+];
+const macroModeHelp = [
+  "Plays the macro for the set number of repetitions each time you press the key.",
+  "Plays on press; pressing again mid-macro restarts from step 1.",
+  "Plays on press; pressing again immediately stops playback.",
+  "Plays on press; pressing again stops after the current cycle finishes.",
+  "Loops continuously while the key is held and stops the instant you release it.",
+  "Loops while held and finishes the current cycle smoothly after you release it.",
+];
+function paintAdvancedBadges() {
+  if (tab !== "advanced" || !advancedSnapshot?.bindings) return;
+  for (const cap of $("keyboard").querySelectorAll(".key")) {
+    const raw = advancedSnapshot.bindings[cap.dataset.pos];
+    const mode = raw ? parseInt(raw.slice(0, 2), 16) : 0;
+    const badge = advancedBadges[mode];
+    if (badge) cap.dataset.advBadge = badge;
+    else cap.removeAttribute("data-adv-badge");
+  }
+}
 function showAdvanced() {
   const cfg = advancedBinding;
+  paintAdvancedBadges();
   $("fields").replaceChildren();
   const dirty = () => markEditorDirty(cfg, initialBinding);
   if (initialBinding.mode >= advancedModes.length) {
@@ -216,10 +251,13 @@ function showAdvanced() {
   }
   if (cfg.mode === 0) {
     const descriptions = [
-      "", "Assign outputs to the press and release stages of one key.",
-      "Trigger three outputs at different depths.", "Give a tap and a hold different outputs.",
-      "Press once to hold an output and again to release it.", "Set separate press and release outputs.",
-      "Set which of two opposing keys takes priority.", "Give priority to the deeper of two keys.",
+      "", "Assign up to 4 outputs across shallow/deep press and release stages (e.g., walk + sprint).",
+      "Fire up to 3 separate outputs as you press deeper through 3 thresholds.",
+      "Send one key on a quick tap and a different key (like a modifier) when held.",
+      "Press once to hold a key continuously; press again to release it.",
+      "Trigger one output on press and another output on release/rebound.",
+      "Resolve opposing movement keys (A/D): last-input Snappy Tappy or Neutral.",
+      "Continuously output whichever of two keys is pressed deeper (Rappy Snappy).",
     ];
     const index = hwNode("div", $("fields"), undefined, "advanced-index");
     const choices = hwNode("section", index);
@@ -242,7 +280,26 @@ function showAdvanced() {
     if (!configured.querySelector("button")) hwNode("p", configured, "This profile has no advanced bindings.", "hint");
     return;
   }
-  editorSelect("Binding", modes, cfg.mode, (value) => chooseMode(Number(value)));
+  const headBar = hwNode("div", $("fields"), undefined, "advanced-head-bar");
+  editorSelect("Binding", modes, cfg.mode, (value) => chooseMode(Number(value)), headBar);
+  const isSavedBinding = initialBinding.mode !== 0;
+  const removeBtn = editorButton(isSavedBinding ? "Remove binding" : "Cancel", () => {
+    if (isSavedBinding) {
+      const partnerEntry =
+        initialBinding.mode >= 6 && initialBinding.partner?.length === 2
+          ? board.keys.find(([r, c]) => r === initialBinding.partner[0] && c === initialBinding.partner[1])
+          : null;
+      const prompt = partnerEntry
+        ? "Remove this paired binding from both " + physical() + " and " + physical(partnerEntry) + "?"
+        : "Remove the advanced binding from " + physical() + "?";
+      if (!window.confirm(prompt)) return;
+    }
+    chooseMode(0);
+  }, headBar);
+  removeBtn.className = "danger-subtle";
+  if (advancedGuides[cfg.mode]) {
+    hwNode("p", $("fields"), advancedGuides[cfg.mode], "adv-explainer");
+  }
   const outputs = (titles) =>
     titles.forEach((title, i) => {
       editorSelect(title, outputChoices(cfg.codes[i], cfg.mode), cfg.codes[i] ?? "", (v) => {
@@ -350,17 +407,23 @@ function showAdvanced() {
       },
     );
     outputs(["Selected key output", "Partner key output"]);
-    if (cfg.mode === 6)
+    if (cfg.mode === 6) {
       editorSelect(
         "Priority",
-        ["Last input", "Selected key", "Partner key", "Neutral"].map((n, i) => [i, n]),
+        ["Last input (Snappy Tappy)", "Selected key", "Partner key", "Neutral"].map((n, i) => [i, n]),
         cfg.priority,
         (v) => {
           cfg.priority = Number(v);
+          if ($("socdPriorityHelp")) $("socdPriorityHelp").textContent = socdPriorityHelp[cfg.priority] || "";
           dirty();
         },
       );
-    timing("Switch delay", 50);
+      const help = hwNode("p", $("fields"), socdPriorityHelp[cfg.priority] || "", "hint");
+      help.id = "socdPriorityHelp";
+    }
+    const maxDelay = Math.max(50, cfg.time || 0);
+    timing("Switch delay", maxDelay);
+    hwNode("p", $("fields"), "Optional 0–" + maxDelay + " ms delay before switching outputs. Keep 0 ms for instant response.", "hint");
   }
 }
 export async function advancedRender() {
@@ -386,6 +449,7 @@ export async function advancedApply() {
   const snapshot = await api("advanced_read");
   if (!currentView(view, generation)) return;
   advancedSnapshot = snapshot;
+  paintAdvancedBadges();
   original = snapshot.bindings[key[0] + "-" + key[1]];
   initialBinding = decodeBinding(original);
   markEditorDirty(advancedBinding, initialBinding);
@@ -395,62 +459,7 @@ export async function advancedApply() {
   }
 }
 
-const recordedUsages = new Map(
-  Object.entries({
-    Enter: 40,
-    Escape: 41,
-    Backspace: 42,
-    Tab: 43,
-    Space: 44,
-    Minus: 45,
-    Equal: 46,
-    BracketLeft: 47,
-    BracketRight: 48,
-    Backslash: 49,
-    Semicolon: 51,
-    Quote: 52,
-    Backquote: 53,
-    Comma: 54,
-    Period: 55,
-    Slash: 56,
-    CapsLock: 57,
-    PrintScreen: 70,
-    ScrollLock: 71,
-    Pause: 72,
-    Insert: 73,
-    Home: 74,
-    PageUp: 75,
-    Delete: 76,
-    End: 77,
-    PageDown: 78,
-    ArrowRight: 79,
-    ArrowLeft: 80,
-    ArrowDown: 81,
-    ArrowUp: 82,
-    NumLock: 83,
-    NumpadDivide: 84,
-    NumpadMultiply: 85,
-    NumpadSubtract: 86,
-    NumpadAdd: 87,
-    NumpadEnter: 88,
-    Numpad0: 98,
-    NumpadDecimal: 99,
-    IntlBackslash: 100,
-    ContextMenu: 101,
-    ControlLeft: 224,
-    ShiftLeft: 225,
-    AltLeft: 226,
-    MetaLeft: 227,
-    ControlRight: 228,
-    ShiftRight: 229,
-    AltRight: 230,
-    MetaRight: 231,
-  }),
-);
-for (let i = 0; i < 26; i++) recordedUsages.set("Key" + String.fromCharCode(65 + i), 4 + i);
-for (let i = 0; i < 10; i++) recordedUsages.set("Digit" + ((i + 1) % 10), 30 + i);
-for (let i = 1; i <= 9; i++) recordedUsages.set("Numpad" + i, 88 + i);
-for (let i = 1; i <= 24; i++) recordedUsages.set("F" + i, i <= 12 ? 57 + i : 91 + i);
+const recordedUsages = typeof domCodeToHid !== "undefined" ? domCodeToHid : new Map();
 
 function macroDirty() {
   const single = $("saveUnmatched");
@@ -492,6 +501,21 @@ function showMacro() {
       cfg.repeat = v;
       macroDirty();
     }, settings);
+  if (macroModeHelp[cfg.mode]) hwNode("p", root, macroModeHelp[cfg.mode], "hint macro-mode-help");
+  const usedTotal = (macroSnapshot.capacity - macroSnapshot.available) + cfg.events.length;
+  const memWrap = hwNode("div", root, undefined, "macro-memory");
+  const memTop = hwNode("div", memWrap, undefined, "macro-memory-head");
+  hwNode("span", memTop, "Onboard macro memory");
+  hwNode("span", memTop, usedTotal + " / " + macroSnapshot.capacity + " steps used (" + Math.max(0, macroSnapshot.available - cfg.events.length) + " free in this slot)", "hint");
+  const memBar = hwNode("div", memWrap, undefined, "macro-memory-bar");
+  const memPct = Math.min(100, Math.round((100 * usedTotal) / Math.max(1, macroSnapshot.capacity)));
+  memBar.setAttribute("role", "progressbar");
+  memBar.setAttribute("aria-label", "Onboard macro memory usage");
+  memBar.setAttribute("aria-valuemin", "0");
+  memBar.setAttribute("aria-valuemax", "100");
+  memBar.setAttribute("aria-valuenow", String(memPct));
+  const memFill = hwNode("div", memBar, undefined, "macro-memory-fill");
+  memFill.style.width = memPct + "%";
   hwNode("h3", root, "Sequence", "sequence-title");
   const tools = hwNode("div", root, undefined, "macro-actions");
   editorButton(

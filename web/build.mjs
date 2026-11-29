@@ -13,7 +13,7 @@ await mkdir(join(out, "runtime"), { recursive: true });
 await mkdir(join(out, "protocol"), { recursive: true });
 const assets = {
   styles: ["studio.css","motion.css","editor.css","profile.css"],
-  scripts: ["studio.js","motion.js","shell.js","hardware.js","advanced.js","polling.js","updates.js","vendor-profile.js"],
+  scripts: ["demo.js","studio.js","motion.js","shell.js","hardware.js","advanced.js","polling.js","updates.js","vendor-profile.js"],
   vendor: ["vendor-sdk.js","ThirdParty.txt"],
   assets: ["su66-max.webp","observed-effects.webp"],
 };

@@ -92,12 +92,10 @@ SOFTWARE.
   <a class="skip" href="#workspace">Skip to keyboard settings</a>
   <div class="app">
     <aside class="sidebar" id="sidebar" aria-label="Configuration menu">
-      <div class="sidehead"><strong id="workspaceName">Keyboard</strong>
-        <button type="button" class="icon-button" id="collapseNav" aria-label="Collapse navigation" title="Collapse navigation"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-sidebar"></use></svg></button>
-      </div>
       <div class="device-card">
         <div class="device-art" aria-hidden="true"></div>
         <div><small>Everglide</small><strong>SU66 Max</strong></div>
+        <button type="button" class="icon-button" id="collapseNav" aria-label="Collapse navigation" title="Collapse navigation"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-sidebar"></use></svg></button>
       </div>
       <div class="workspace-picker" role="group" aria-label="Workspace">
         <button type="button" data-space="keyboard" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg>Keyboard</button>
@@ -155,7 +153,11 @@ SOFTWARE.
           </button>
         </div>
         <div class="primary-actions">
-          <span id="saveStatus" role="status" aria-live="polite" data-state="offline">Connecting</span>
+          <div class="edit-status">
+            <span id="pinnedProfile" aria-hidden="true"></span>
+            <strong id="scope"></strong>
+            <span id="saveStatus" role="status" aria-live="polite" data-state="offline">Connecting</span>
+          </div>
           <button type="button" id="undo" class="icon-button" disabled title="Undo last profile edit" aria-label="Undo last profile edit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-5 5 5 5M4 10h10a5 5 0 0 1 0 10h-2"/></svg></button>
           <button type="button" id="redo" class="icon-button" disabled title="Redo profile edit" aria-label="Redo profile edit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5m5-5H10a5 5 0 0 0 0 10h2"/></svg></button>
           <button type="button" id="reload" class="icon-button" title="Reload settings from keyboard" aria-label="Reload settings from keyboard"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"></use></svg></button>
@@ -163,7 +165,11 @@ SOFTWARE.
         </div>
       </header>
 
-      <aside id="saveRecovery" hidden>
+      <aside id="demoBanner" aria-label="Demo mode notice" hidden>
+        <div><strong>Demo Mode</strong><span>Simulated Everglide SU66 Max · Press keys on your keyboard to test live travel, actuation, and Rapid Trigger.</span></div>
+        <button id="exitDemo" type="button">Connect real keyboard</button>
+      </aside>
+      <aside id="saveRecovery" aria-label="Save recovery notice" hidden>
         <div role="status"><strong>Last edit unverified</strong><div id="saveRecoveryText"></div><div id="recoveryHint"></div></div>
         <div class="recovery-actions">
           <button id="reviewRecovery" type="button">Review settings</button>
@@ -176,18 +182,24 @@ SOFTWARE.
           <button id="offlineHelp" type="button" aria-label="Connection help"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span>Connection help</span></button>
         </header>
         <div class="connect-content">
-          <h1 id="offlineTitle">Connect your keyboard</h1>
-          <p id="connectInstructions">Plug in your SU66 Max with a USB data cable. The launcher reconnects automatically.</p>
-          <p class="connect-progress" role="status">Looking for your keyboard…</p>
-          <div class="connect-device">
-            <div class="connect-thumb" aria-hidden="true"></div>
-            <div class="connect-model"><h2>Everglide SU66 Max</h2><p>Hall effect keyboard · USB</p></div>
-            <button id="retryConnection" type="button">Check connection</button>
+          <div class="connect-pairing">
+            <h1 id="offlineTitle">Connect your keyboard</h1>
+            <p id="connectInstructions">Plug in your SU66 Max with a USB data cable. The launcher reconnects automatically.</p>
+            <p class="connect-progress" role="status">Looking for your keyboard…</p>
+            <div class="connect-actions">
+              <button id="retryConnection" type="button">Check connection</button>
+              <button id="tryDemo" type="button">Try Demo Mode</button>
+            </div>
+            <p id="offlineReason" role="status"></p>
+            <button id="offlineUpdates" type="button"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Updates and firmware</button>
           </div>
-          <p id="offlineReason" role="status"></p>
-          <button id="offlineUpdates" type="button"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Updates and firmware</button>
+          <figure class="connect-device">
+            <img src="su66-max.webp" width="1096" height="616" fetchpriority="high" alt="Black split-spacebar SU66 Max on a desk">
+            <figcaption>Everglide SU66 Max</figcaption>
+          </figure>
         </div>
       </section>
+      <div class="section-top"><h1 id="panelTitle">Quick Settings</h1></div>
       <section id="stage" aria-label="Physical keyboard layout">
         <div id="remapLayers" role="group" aria-label="Remap layer" hidden>
           <span id="remapBank">Keymap</span>
@@ -205,46 +217,50 @@ SOFTWARE.
             <label><input name="mapMetric" type="radio" value="press">Re-press</label>
             <label><input name="mapMetric" type="radio" value="release">Release</label>
           </fieldset>
-          <label class="mobile-map">Key map <select id="mobileMapMetric"></select></label>
-          <span id="mapScale">Distances in mm</span>
+          <label class="mobile-map">Map <select id="mobileMapMetric" aria-label="Key map"></select></label>
           <button type="button" id="pauseRgb" hidden>Pause preview</button>
+          <span id="mapScale"></span>
           <small id="rgbCaption" hidden>Colors show the keyboard’s live backlight.</small>
         </form>
         <p class="board-scroll-hint">Scroll sideways to see more keys.</p>
         <div class="board-scroll"><div id="keyboard" aria-label="Choose keys"><div class="waiting">Reading keyboard layout…</div></div></div>
-        <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><button id="quickBoardSize" type="button" aria-controls="keyboard" hidden>Enlarge keys</button><span id="mapDetail" hidden></span><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
+        <div class="board-controls">
+          <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><button id="quickBoardSize" type="button" aria-controls="keyboard" hidden>Enlarge keys</button><span id="mapDetail" hidden></span><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
+          <details class="selection" open><summary>Selection tools</summary>
+            <div class="selection-actions" role="group" aria-label="Key selection tools">
+              <button type="button" id="touchSelect" aria-pressed="false">Multi-select</button>
+              <button type="button" id="selectAll">Select all keys</button>
+              <button type="button" id="selectWasd">WASD</button>
+              <button type="button" id="selectMods">Modifiers</button>
+              <button type="button" id="selectArrows">Arrows</button>
+              <button type="button" id="invertSelection">Invert</button>
+              <button type="button" id="clearSelection">Clear</button>
+              <button type="button" id="matchKeys" title="Select keys with the same distance on this map" hidden>Select matching</button>
+            </div>
+          </details>
+        </div>
       </section>
-      <div class="section-top">
-        <h1 id="panelTitle">Quick Settings</h1>
-        <details class="selection" open><summary>Selection tools</summary>
-          <div class="selection-actions" role="group" aria-label="Key selection tools">
-          <button type="button" id="touchSelect" aria-pressed="false">Multi-select</button>
-          <button type="button" id="selectAll">Select all keys</button>
-          <button type="button" id="selectWasd">WASD</button>
-          <button type="button" id="matchKeys" title="Select keys with the same displayed value" hidden>Select matching</button>
-          <button type="button" id="invertSelection">Invert</button>
-          <button type="button" id="clearSelection">Clear</button>
-          </div>
-        </details>
-      </div>
       <div id="selectionBox" aria-hidden="true" hidden></div>
 
       <div id="profileSlots" class="profile-slots" role="group" aria-label="Onboard profile slots" hidden></div>
-      <section id="quickHardware" aria-label="Profile lighting and USB settings" hidden></section>
       <div class="panels">
         <section class="panel editor" aria-labelledby="panelTitle">
-          <div class="editor-context"><span id="scope" class="chip"></span></div>
           <div id="fields"></div>
           <div class="message-line"><span id="message" role="status" aria-live="polite">Connecting to the keyboard…</span></div>
         </section>
+        <section id="quickHardware" aria-label="Profile lighting and USB settings" hidden></section>
         <section class="panel meter" aria-labelledby="travelTitle">
           <div class="panelhead"><h2 id="travelTitle">Key travel</h2><span class="signal" id="signal">Idle</span></div>
+          <div class="motion-controls">
+            <button type="button" id="autoTrackKey" class="track-toggle" aria-pressed="true" title="Automatically track whichever key you press on the keyboard">Auto-track any key</button>
+            <button type="button" id="selectTrackedKey" class="track-select" hidden>Select key</button>
+          </div>
           <div class="motion-stage">
-            <div class="motion-head"><span id="graphKey">Selected key</span><span id="motionContact"></span></div>
+            <div class="motion-head"><span><span id="trackingPrefix" hidden>Tracking </span><span id="graphKey">Selected key</span></span><span id="motionContact"></span></div>
             <canvas id="motionSwitch" aria-hidden="true"></canvas>
           </div>
-          <div class="motion-readout"><div class="reading"><strong id="travel">--</strong><span>mm</span></div><div class="motion-reference"><span id="motionThreshold"></span><span id="motionRange"></span></div></div>
-          <canvas id="graph" aria-label="Measured travel of the selected key over the last four seconds"></canvas>
+          <div class="motion-readout"><div class="reading"><strong id="travel">--</strong><span>mm</span></div><div class="motion-reference"><span id="motionThreshold"></span><span id="motionRt"></span><span id="motionRange"></span></div></div>
+          <canvas id="graph" aria-label="Measured travel of the tracked key over the last four seconds"></canvas>
           <div class="graphfoot"><span>Last 4 seconds</span></div>
         </section>
       </div>
@@ -278,6 +294,7 @@ SOFTWARE.
     <p>Choose an onboard slot in the toolbar, or use its keyboard shortcut.</p>
     <dl id="profileShortcuts" hidden></dl>
   </dialog>
+  <script src="demo.js"></script>
   <script src="motion.js"></script>
   <script src="studio.js"></script>
   <script src="hardware.js"></script>

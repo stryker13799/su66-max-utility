@@ -186,10 +186,10 @@ const profileEdits = new Set([
 const bytes = (hex) => Uint8Array.from(hex.match(/../g), (pair) => parseInt(pair, 16));
 const u16 = (p, n) => p[n] | (p[n + 1] << 8);
 const changed = () => Object.keys(draft).length > 0;
-const physical = () =>
-  key[2] === 44
-    ? { 4: "Left space", 6: "Center space", 8: "Right space" }[key[1]] || "Space"
-    : label(key[2]);
+const physical = (entry = key) =>
+  entry[2] === 44
+    ? { 4: "Left space", 6: "Center space", 8: "Right space" }[entry[1]] || "Space"
+    : label(entry[2]);
 const options = (entries) => entries.map(([v, n]) => new Option(n, v));
 function notice(text) {
   $("message").textContent = text;
@@ -268,10 +268,10 @@ function syncControls() {
   syncBoardSize();
   $("remapLayers").inert = busy || !board;
   $("mapTools").inert = busy || !board;
-  $("matchKeys").disabled = busy || !board || !selection.size || !keyMapRecords;
+  $("matchKeys").disabled = busy || !board || !selection.size || !keyMapRecords || mapControl.value === "rgb";
   document.querySelector("nav").inert = busy || !board;
   $("apply").hidden = !saveError || !changed();
-  for (const id of ["selectAll", "selectWasd", "invertSelection", "clearSelection"])
+  for (const id of ["selectAll", "selectWasd", "selectMods", "selectArrows", "invertSelection", "clearSelection"])
     if ($(id)) $(id).disabled = busy || !board || !bulkTab();
   if ($("reload")) $("reload").disabled = busy || !board;
   for (const [id, items] of [
@@ -281,30 +281,118 @@ function syncControls() {
     $(id).disabled = busy || !board || changed() || items.at(-1)?.slot !== board.profile;
   }
 }
+let autoTrackKey = readPreference("autoTrack", ["on", "off"]) === "on",
+  liveTrackedPos = null,
+  liveTrackHoldUntil = 0,
+  lastScanTime = 0,
+  cancelRemapListen = null;
+function syncAutoTrackButton() {
+  const toggle = $("autoTrackKey");
+  if (!toggle) return;
+  toggle.setAttribute("aria-pressed", String(autoTrackKey));
+  toggle.textContent = "Auto-track any key";
+}
+function clearLiveKeyStates() {
+  for (const cap of $("keyboard").querySelectorAll(".key")) {
+    cap.classList.remove("live-active", "live-pressed");
+    cap.style.removeProperty("--live-depth");
+  }
+}
 function resetGraph() {
   travelSettings = null;
+  liveTrackedPos = null;
+  liveTrackHoldUntil = 0;
+  if ($("selectTrackedKey")) $("selectTrackedKey").hidden = true;
+  clearLiveKeyStates();
   window.travelMotion?.reset();
 }
-function readTravelSettings(raw) {
+function parseTravelRecord(raw, entry = key) {
   const p = bytes(raw);
-  travelSettings = {
+  return {
     max: u16(p, 23),
     mode: p[4],
     actuation: u16(p, 5),
     first: u16(p, 9),
-    label: physical(),
+    press: u16(p, 11),
+    release: u16(p, 13),
+    top: u16(p, 15),
+    bottom: u16(p, 17),
+    label: physical(entry),
   };
+}
+function readTravelSettings(raw) {
+  travelSettings = parseTravelRecord(raw, key);
   window.travelMotion?.select(travelSettings.label);
 }
-function reportTravel(depth, pressed) {
-  if (!travelSettings?.max) return;
-  const { mode, max, label } = travelSettings;
-  const field = (draft.mode ?? mode) === 0 ? "actuation" : "first";
-  const edited = draft[field];
-  const threshold =
-    Number.isInteger(edited) && edited >= board.minimum && edited <= max ? edited : travelSettings[field];
-  const preview = threshold !== travelSettings[field] || (draft.mode ?? mode) !== mode;
-  window.travelMotion?.sample({ time: performance.now(), depth, pressed, label, max, threshold, preview });
+function reportTravel(depth, pressed, trackedPos = posId(key)) {
+  const isSelected = trackedPos === posId(key);
+  const entry = isSelected ? key : board?.keys.find((k) => posId(k) === trackedPos) || key;
+  const cachedRaw = isSelected ? null : snapshots?.[trackedPos] || keyMapRecords?.[trackedPos];
+  const base = isSelected
+    ? travelSettings
+    : cachedRaw
+      ? parseTravelRecord(cachedRaw, entry)
+      : {
+          max: travelSettings?.max || 3600,
+          mode: 0,
+          actuation: null,
+          first: null,
+          press: null,
+          release: null,
+          top: 0,
+          bottom: 0,
+          label: physical(entry),
+        };
+  if (!base?.max) return;
+  const edits = selection.has(trackedPos) ? draft : {};
+  const activeMode = edits.mode ?? base.mode;
+  const field = activeMode === 0 ? "actuation" : "first";
+  const pick = (name, floor = board.minimum) => {
+    const edited = edits[name];
+    return Number.isInteger(edited) && edited >= floor && edited <= base.max ? edited : base[name];
+  };
+  const threshold = base[field] != null || Number.isInteger(edits[field]) ? pick(field) : undefined;
+  const rtPress = base.press != null || Number.isInteger(edits.press) ? pick("press") : undefined;
+  const rtRelease = base.release != null || Number.isInteger(edits.release) ? pick("release") : undefined;
+  const topDead = base.top != null || Number.isInteger(edits.top) ? pick("top", 0) : 0;
+  const bottomDead = base.bottom != null || Number.isInteger(edits.bottom) ? pick("bottom", 0) : 0;
+  const preview =
+    (threshold !== undefined && threshold !== base[field]) ||
+    activeMode !== base.mode ||
+    (activeMode > 0 && (rtPress !== base.press || rtRelease !== base.release));
+  const jump = $("selectTrackedKey");
+  if (jump) {
+    const showJump = !isSelected && keyTabs.has(tab);
+    jump.hidden = !showJump;
+    if (showJump) {
+      jump.textContent = "Edit " + base.label;
+      jump.dataset.targetPos = trackedPos;
+    }
+  }
+  const prefix = $("trackingPrefix");
+  if (prefix) {
+    if (!isSelected) {
+      prefix.textContent = "Live · ";
+      prefix.hidden = false;
+    } else {
+      prefix.textContent = "Tracking ";
+      prefix.hidden = selection.size <= 1;
+    }
+  }
+  window.travelMotion?.sample({
+    time: performance.now(),
+    depth,
+    pressed,
+    label: base.label,
+    max: base.max,
+    threshold,
+    topDead,
+    bottomDead,
+    rtMode: activeMode,
+    rtPress,
+    rtRelease,
+    preview,
+  });
 }
 function recoveryField(input) {
   if (!input?.labels?.length) return "";
@@ -346,7 +434,7 @@ function recoveryScope(shortcut) {
 function offline(message) {
   const shortcut = $("shortcutDialog").open &&
     (!$("shortcutSave").disabled || $("shortcutDialog").querySelector('form[method="dialog"] button').disabled);
-  if (board && (changed() || saving || saveError || pendingHistory || !recordingHistory || shortcut || clearingOverrideZone)) {
+  if (board && !window.su66Demo?.active && (changed() || saving || saveError || pendingHistory || !recordingHistory || shortcut || clearingOverrideZone)) {
     const draftFields = Object.keys(draft);
     const selectedKey = shortcut ? $("shortcutKey").value : posId(key);
     const shared = tab === "device" || (tab === "lighting" && lightingPaint) ||
@@ -369,6 +457,10 @@ function offline(message) {
     };
   }
   $("saveRecovery").hidden = true;
+  if (window.su66Demo?.active) window.su66Demo.stop();
+  if ($("demoBanner")) $("demoBanner").hidden = true;
+  cancelRemapListen?.();
+  resetTesterStats();
   externalProfile = null;
   if ($("shortcutDialog").open) $("shortcutDialog").close();
   keyMapRecords = null;
@@ -424,7 +516,8 @@ async function api(action, more = {}) {
   };
   let reply;
   try {
-    if (window.browserUSB) reply = await window.browserUSB.request(action,data);
+    if (window.su66Demo?.active) reply = await window.su66Demo.request(action, data);
+    else if (window.browserUSB) reply = await window.browserUSB.request(action,data);
     else {
       const response = await fetch("/api", {
       method: "POST",
@@ -540,7 +633,6 @@ function layout() {
       const text = code === 44 ? { 4: "Space L", 6: "Space", 8: "Space R" }[col] || "Space" : label(code);
       const legend = document.createElement("span");
       legend.className = "key-legend";
-      if (overviewLegends[text]) legend.dataset.compact = overviewLegends[text];
       legend.textContent = text;
       button.append(legend);
       button.title = text + " · row " + row + ", column " + col;
@@ -580,7 +672,10 @@ function layout() {
 $("chooseKey").onchange = (event) => {
   const picker = event.currentTarget;
   const cap = $("keyboard").querySelector('[data-pos="' + picker.value + '"]');
-  if (!cap) return;
+  if (!cap) {
+    highlight();
+    return;
+  }
   const scroller = cap.closest(".board-scroll");
   if (scroller.scrollWidth > scroller.clientWidth) {
     cap.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" });
@@ -624,7 +719,10 @@ function highlight() {
     b.classList.toggle("selected", active);
     b.setAttribute("aria-pressed", active);
     b.tabIndex = b.dataset.pos === posId(key) ? 0 : -1;
-    b.classList.remove("pressed");
+    b.classList.remove("pressed", "live-active", "live-pressed");
+    b.style.removeProperty("--live-depth");
+    if (tab !== "tester") b.classList.remove("tested");
+    if (tab !== "advanced") b.removeAttribute("data-adv-badge");
     const mapped = layerMap[b.dataset.pos];
     const remapped = tab === "remap" && mapped && mapped[0] !== mapped[1];
     b.classList.toggle("remapped", Boolean(remapped));
@@ -638,10 +736,17 @@ function highlight() {
       b.firstElementChild.textContent = b.dataset.legend;
       b.title = b.dataset.legend;
     }
+    const shortLegend = overviewLegends[b.firstElementChild.textContent];
+    if (shortLegend) b.firstElementChild.dataset.compact = shortLegend;
+    else delete b.firstElementChild.dataset.compact;
   });
   $("selected").textContent =
     selection.size === 1 ? physical() + " selected" : selection.size + " keys selected";
-  $("chooseKey").value = selection.size === 1 && $("touchSelect").getAttribute("aria-pressed") !== "true" ? posId(key) : "";
+  $("selected").hidden = keyTabs.has(tab);
+  $("trackingPrefix").hidden = selection.size <= 1;
+  const picker = $("chooseKey");
+  picker.value = selection.size === 1 && $("touchSelect").getAttribute("aria-pressed") !== "true" ? posId(key) : "";
+  if (picker.options.length) picker.options[0].textContent = picker.value ? "Choose a key…" : $("selected").textContent;
   drawKeyMap();
 }
 const tuningViews = new Set(["quick", "rt", "tuning"]);
@@ -729,10 +834,13 @@ function renderInterface() {
 }
 const mapControl = $("mapTools").elements.namedItem("mapMetric");
 const narrowBoard = matchMedia("(max-width: 650px)");
-let fitQuickBoard = true;
+const fittedViews = new Set(["quick", "tester", "lighting"]);
+function boardSizeView() {
+  return tab === "lighting" && lightingPaint ? "per-key-colors" : tab;
+}
 function syncBoardSize() {
-  const available = board && narrowBoard.matches && tab === "quick" && mapControl.value === "rgb";
-  const fit = available && fitQuickBoard;
+  const available = board && narrowBoard.matches && (keyTabs.has(tab) || ["lighting","tester","switches"].includes(tab));
+  const fit = available && fittedViews.has(boardSizeView());
   const button = $("quickBoardSize");
   button.hidden = !available;
   button.disabled = busy || !board;
@@ -742,14 +850,21 @@ function syncBoardSize() {
   $("keyboard").inert = busy || !board || fit || (tab === "lighting" && !lightingPaint);
 }
 $("quickBoardSize").onclick = () => {
-  fitQuickBoard = !fitQuickBoard;
-  syncBoardSize();
-  if (!fitQuickBoard) $("keyboard").querySelector('[tabindex="0"]')?.scrollIntoView({block:"nearest", inline:"nearest", container:"nearest"});
+  const view = boardSizeView();
+  const enlarge = fittedViews.has(view);
+  if (enlarge) fittedViews.delete(view);
+  else fittedViews.add(view);
+  drawKeyMap();
+  window.refreshShell?.();
+  if (enlarge) $("keyboard").querySelector('[tabindex="0"]')?.scrollIntoView({block:"nearest", inline:"nearest", container:"nearest"});
 };
 $("keyboard").parentElement.addEventListener("click", () => {
   if ($("stage").dataset.boardSize === "fit") $("quickBoardSize").click();
 });
-narrowBoard.addEventListener("change", syncBoardSize);
+narrowBoard.addEventListener("change", () => {
+  drawKeyMap();
+  window.refreshShell?.();
+});
 if (tuningViews.has(tab)) mapControl.value = tab === "quick" ? quickMapPreference() : tab === "rt" ? "rapid" : "actuation";
 const mobileMap = $("mobileMapMetric");
 for (const radio of mapControl)
@@ -760,7 +875,44 @@ const mapMetrics = {
   press: "Re-press",
   release: "Release",
 };
-function drawKeyMap() {
+const mapHints = {
+  actuation: "Depth where a press registers",
+  rapid: "Re-press at top left, release at bottom right when different",
+  press: "Re-press distance for each key",
+  release: "Release distance for each key",
+};
+function compactDistanceHint() {
+  const caps = [...$("keyboard").querySelectorAll(".key")];
+  const groups = new Map();
+  for (const cap of caps) {
+    const {value, secondary} = cap.dataset;
+    let setting = value || "";
+    if (value && value !== "Off") {
+      setting = value + " mm";
+      if (secondary) setting += " re-press / " + secondary + " mm release";
+    }
+    if (!groups.has(setting)) groups.set(setting, []);
+    groups.get(setting).push(cap);
+  }
+  const ready = groups.size > 0 && !groups.has("");
+  let reference = "";
+  if (ready) {
+    let most = 0;
+    for (const [setting, keys] of groups) {
+      if (keys.length > most) {
+        reference = setting;
+        most = keys.length;
+      }
+    }
+  }
+  for (const [setting, keys] of groups) {
+    for (const cap of keys) cap.toggleAttribute("data-map-difference", ready && setting !== reference);
+  }
+  if (!ready) return "Reading key distances…";
+  if (reference === "Off") return groups.size === 1 ? "Rapid Trigger is off on every key." : "Stripes mark keys with Rapid Trigger on.";
+  return groups.size === 1 ? "All keys use " + reference + "." : "Striped keys differ from " + reference + ".";
+}
+function drawKeyMap({selectedOnly = false} = {}) {
   syncBoardSize();
   const tuning = tuningViews.has(tab);
   const lighting = tab === "lighting";
@@ -778,15 +930,15 @@ function drawKeyMap() {
   const paired = metric === "rapid";
   $("keyboard").classList.toggle("paired-map", visible && paired);
   $("matchKeys").hidden = !visible || !board;
-  $("matchKeys").disabled = !selection.size || !keyMapRecords || busy;
+  $("matchKeys").disabled = !visible || !selection.size || !keyMapRecords || busy;
   $("keyboard").classList.toggle("value-map", visible);
   $("mapScale").hidden = !visible;
   $("mapDetail").hidden = !visible;
   if (!visible || !board) return;
-  const mm = (n) => (n / 1000).toFixed(n % 10 ? 3 : 2);
+  const mm = (n) => (n / 1000).toFixed(3);
   let selectedDetail = "";
   let preview = false;
-  for (const cap of $("keyboard").querySelectorAll(".key")) {
+  for (const cap of $("keyboard").querySelectorAll(selectedOnly ? ".key.selected" : ".key")) {
     const pos = cap.dataset.pos;
     const raw = keyMapRecords?.[pos];
     if (!raw) {
@@ -817,10 +969,14 @@ function drawKeyMap() {
     cap.title = cap.dataset.legend + " · " + detail;
     const spoken = paired ? detail : mapMetrics[metric] + " " + (active ? mm(depth) + " mm" : "off");
     cap.setAttribute("aria-label", cap.dataset.legend + ", " + spoken + (unsaved ? ", unsaved preview" : ""));
-    if (pos === posId(key) && selection.has(pos)) selectedDetail = detail;
+    if (pos === posId(key) && selection.has(pos)) {
+      selectedDetail = paired ? (active ? "Re-press " + mm(press) + " / release " + mm(release) + " mm" : "Rapid Trigger off") : spoken;
+    }
   }
-  $("mapDetail").textContent = selection.size > 1 && selectedDetail ? physical() + " · " + selectedDetail : selectedDetail;
-  $("mapScale").textContent = (preview ? "Preview in mm" : "Distances in mm") + (paired ? " · ↖ re-press / release ↘ · Equal depths shown once" : "");
+  $("mapDetail").textContent = selectedDetail && selection.size > 1 ? "Reading " + physical() + " · " + selectedDetail : selectedDetail;
+  const mapHint = $("stage").dataset.boardSize === "fit" ? compactDistanceHint() :
+    mapHints[metric] + " (mm)." + (paired ? "" : " Bars show the fraction of full key travel.");
+  $("mapScale").textContent = (preview ? "Preview · " : "") + mapHint;
 }
 $("mapTools").onchange = () => {
   highlight();
@@ -847,14 +1003,14 @@ async function connect() {
       ...options(Array.from({ length: board.count }, (_, i) => [i, profileLabel(i)])),
     );
     $("profile").value = board.profile;
-    $("status").textContent = "Connected via USB";
+    $("status").textContent = window.su66Demo?.active ? "Demo mode (virtual)" : "Connected via USB";
     $("status").className = "status on";
     $("keyCount").textContent = board.keys.length + " switch positions";
     $("firmware").textContent = "Firmware " + board.firmware;
     layout();
     resetGraph();
     await read();
-    if (interruptedEdit) {
+    if (interruptedEdit && !window.su66Demo?.active) {
       $("saveRecoveryText").textContent = interruptedEdit.text;
       $("recoveryHint").textContent = "";
       $("saveRecovery").hidden = false;
@@ -864,6 +1020,7 @@ async function connect() {
       autoReason = "";
     }
   });
+  wakeTick();
 }
 $("reviewRecovery").onclick = async () => {
   const edit = interruptedEdit;
@@ -938,6 +1095,8 @@ async function loadPanelModule(path, exports, host, title) {
   return null;
 }
 async function read({ reuseMap = false } = {}) {
+  cancelRemapListen?.();
+  if (tab !== "tester") testerState.active.clear();
   clearTimeout(saveTimer);
   saveError = "";
   draft = {};
@@ -960,11 +1119,7 @@ async function read({ reuseMap = false } = {}) {
     .querySelectorAll("nav button")
     .forEach((b) => b.setAttribute("aria-pressed", b.dataset.tab === tab));
   $("panelTitle").textContent = titles[tab];
-  $("scope").textContent = keyTabs.has(tab)
-    ? selection.size === 1
-      ? physical()
-      : selection.size + " keys"
-    : "";
+  $("scope").textContent = keyTabs.has(tab) ? $("selected").textContent : "";
   notice("Read from keyboard");
   $("quickHardware").hidden = tab !== "quick";
   if (tab === "quick" && (!reuseMap || !quickState)) await loadQuickHardware();
@@ -985,14 +1140,7 @@ async function read({ reuseMap = false } = {}) {
   if (tab === "profiles") return profilesPanel();
   if (tab === "tester") {
     readTravelSettings(await api("read", { target: "tuning" }));
-    const heading = document.createElement("h2");
-    heading.textContent = "Pressed keys";
-    $("fields").append(heading);
-    const live = document.createElement("output");
-    live.id = "pressedKeys";
-    live.textContent = "Waiting for keyboard scan…";
-    $("fields").append(live);
-    hint("Hold a combination to see every key the keyboard registers.");
+    renderTesterPanel();
     return;
   }
   if (tab === "gamepad") {
@@ -1053,6 +1201,13 @@ function field(name) {
   $("fields").append(div);
   return [div, text];
 }
+function describeSetting(control, description) {
+  const row = control.closest(".field");
+  const text = hwNode("small", row, description, "setting-help");
+  text.id = control.id + "-help";
+  control.setAttribute("aria-describedby", text.id);
+  row.querySelector("input[type=range]")?.setAttribute("aria-describedby", text.id);
+}
 function selectField(name, id, items, selected, change) {
   const [row, text] = field(name),
     input = document.createElement("select");
@@ -1063,13 +1218,27 @@ function selectField(name, id, items, selected, change) {
   input.onchange = () => change(Number(input.value));
   row.append(input);
 }
+function syncStabilityTip() {
+  const tip = $("stabilityTip");
+  if (!tip || !board || !Object.keys(snapshots).length) return;
+  const mode = draft.mode ?? mixedValue(4, 1);
+  const press = draft.press ?? mixedValue(11);
+  const release = draft.release ?? mixedValue(13);
+  const top = draft.top ?? mixedValue(15);
+  const bottom = draft.bottom ?? mixedValue(17);
+  const ultraLowRt =
+    mode !== 0 &&
+    mode !== null &&
+    ((press !== null && press < 50) || (release !== null && release < 50));
+  const zeroDeadZone = mode !== 0 && mode !== null && (top === 0 || bottom === 0);
+  tip.hidden = !(ultraLowRt || zeroDeadZone);
+}
 function update(field, value, initial, commit = true) {
   if (value === initial) delete draft[field];
   else draft[field] = value;
   if (tuningViews.has(tab)) {
-    if (mapControl.value !== "rgb" && !(mapControl.value === "rapid" && ["press","release"].includes(field)) && ["first","actuation","press","release"].includes(field))
-      mapControl.value = field === "first" ? "actuation" : field;
-    drawKeyMap();
+    drawKeyMap({selectedOnly:true});
+    syncStabilityTip();
   }
   clearTimeout(saveTimer);
   saveError = "";
@@ -1082,7 +1251,11 @@ function mixedValue(offset, size = 2) {
   );
   return values.every((v) => v === values[0]) ? values[0] : null;
 }
-function numeric(name, id, initial, min, max, scale, unit, linked = false) {
+function numeric(name, id, values, min, max, scale, unit, linked = false) {
+  const low = Math.min(...values), high = Math.max(...values);
+  const initial = low === high ? low : null;
+  const midpoint = Math.round((low + high) / 2) / scale;
+  const rangeText = low / scale + " to " + high / scale + " " + unit;
   const [row, text] = field(name),
     slider = document.createElement("input"),
     box = document.createElement("input");
@@ -1097,18 +1270,33 @@ function numeric(name, id, initial, min, max, scale, unit, linked = false) {
     input.max = max / scale;
     input.step = 1 / scale;
     const v = Object.hasOwn(draft, id) ? draft[id] : initial;
-    input.value = v == null ? (input === slider ? min / scale : "") : v / scale;
+    input.value = v == null ? (input === slider ? midpoint : "") : v / scale;
   }
   if (initial === null) {
     box.placeholder = "Mixed";
     box.required = false;
+    const span = document.createElement("span");
+    span.className = "mixed-range";
+    span.textContent = " · " + rangeText;
+    text.append(span);
+    const percent = value => 100 * (value - min) / Math.max(1, max - min) + "%";
+    slider.style.setProperty("--mixed-low", percent(low));
+    slider.style.setProperty("--mixed-high", percent(high));
   }
-  slider.setAttribute("aria-label", name + " slider");
+  const showMixed = () => {
+    const mixed = initial === null && !box.value;
+    const state = "Mixed values, " + rangeText;
+    slider.setAttribute("aria-label", name + " slider" + (mixed ? ". " + state : ""));
+    if (mixed) slider.setAttribute("aria-valuetext", state);
+    else slider.removeAttribute("aria-valuetext");
+  };
+  showMixed();
   const change = (input) => {
     const raw = input.valueAsNumber * scale,
       value = input.validity.valid && Number.isFinite(raw) ? Math.round(raw) : null;
     if (input === slider) box.value = slider.value;
-    else if (box.validity.valid) slider.value = box.value;
+    else if (box.validity.valid) slider.value = box.value || midpoint;
+    showMixed();
     if (value === null && initial === null && input.validity.valid) {
       delete draft[id];
       if (linked) delete draft.release;
@@ -1122,8 +1310,42 @@ function numeric(name, id, initial, min, max, scale, unit, linked = false) {
       update(id, value, linked ? mixedValue(11) : initial, false);
     }
   };
-  slider.oninput = () => change(slider);
+  // Chrome sends range input on touch-down, before it knows whether the user is scrolling.
+  let touchStart = null;
+  slider.onpointerdown = (event) => {
+    if (event.pointerType === "touch" && event.isPrimary) touchStart = {slider:slider.value, box:box.value};
+  };
+  slider.onpointercancel = () => {
+    if (touchStart === null) return;
+    slider.value = touchStart.slider;
+    box.value = touchStart.box;
+    showMixed();
+    touchStart = null;
+  };
+  slider.onpointerup = (event) => {
+    if (touchStart === null || !event.isPrimary) return;
+    touchStart = null;
+    change(slider);
+    scheduleSave();
+  };
+  slider.oninput = () => {
+    if (touchStart === null) change(slider);
+    else {
+      box.value = slider.value;
+      showMixed();
+    }
+  };
   box.oninput = () => change(box);
+  // Choosing the native slider's current position emits no input event.
+  const commitMixed = () => {
+    if (!slider.hasAttribute("aria-valuetext")) return;
+    change(slider);
+    scheduleSave();
+  };
+  slider.onclick = commitMixed;
+  slider.onkeyup = (event) => {
+    if (["Home", "End", "ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", "PageUp", "PageDown"].includes(event.key)) commitMixed();
+  };
   box.onchange = slider.onchange = () => scheduleSave();
   box.onkeydown = (event) => {
     if (event.key === "Enter") {
@@ -1139,6 +1361,162 @@ function numeric(name, id, initial, min, max, scale, unit, linked = false) {
 }
 let splitSensitivity = null, sensitivityScope = "";
 let assignmentCategory = "Keyboard", assignmentQuery = "";
+const tuningPresets = [
+  {
+    id: "fps",
+    name: "FPS / Competitive",
+    summary: "0.40 mm · RT 0.15 mm",
+    mode: 1,
+    actuation: 400,
+    first: 400,
+    press: 150,
+    release: 150,
+    top: 150,
+    bottom: 150,
+  },
+  {
+    id: "ultra",
+    name: "Ultra-Fast",
+    summary: "0.10 mm · RT 0.10 mm",
+    mode: 1,
+    actuation: 100,
+    first: 100,
+    press: 100,
+    release: 100,
+    top: 50,
+    bottom: 50,
+  },
+  {
+    id: "balanced",
+    name: "Balanced",
+    summary: "1.20 mm · RT 0.30 mm",
+    mode: 1,
+    actuation: 1200,
+    first: 1200,
+    press: 300,
+    release: 300,
+    top: 200,
+    bottom: 200,
+  },
+  {
+    id: "typing",
+    name: "Typing / Safe",
+    summary: "2.00 mm · Fixed",
+    mode: 0,
+    actuation: 2000,
+    first: 2000,
+    press: 300,
+    release: 300,
+    top: 200,
+    bottom: 200,
+  },
+];
+function buildTuningGuide(parent) {
+  const details = document.createElement("details");
+  details.className = "guide-card";
+  const summary = document.createElement("summary");
+  summary.textContent = "How Actuation, Rapid Trigger & Dead Zones work";
+  details.append(summary);
+  const grid = document.createElement("div");
+  grid.className = "guide-grid";
+  const items = [
+    [
+      "Actuation Point",
+      "Fixed depth where a key press registers. Lower (0.1–0.4 mm) gives instant response for gaming; higher (1.5–2.0 mm) avoids typos while resting fingers.",
+    ],
+    [
+      "Rapid Trigger (Continuous)",
+      "Instead of waiting to lift past a fixed reset point, the key releases the moment you lift by your Release distance—and re-presses as soon as you push down by your Re-press distance.",
+    ],
+    [
+      "Interval Rapid Trigger",
+      "Dynamic re-press and release only while below First actuation. Lifting back above First actuation fully resets the key until you cross it again.",
+    ],
+    [
+      "Top & Bottom Dead Zones",
+      "Safety buffers at the very top and bottom of switch travel. Keeping 0.10–0.20 mm filters out stem wobble and tiny finger pressure shifts while holding keys.",
+    ],
+  ];
+  for (const [title, body] of items) {
+    const item = document.createElement("div");
+    item.className = "guide-item";
+    const h = document.createElement("strong");
+    h.textContent = title;
+    const p = document.createElement("p");
+    p.textContent = body;
+    item.append(h, p);
+    grid.append(item);
+  }
+  details.append(grid);
+  parent.append(details);
+}
+function renderTuningPresets(parent, min, max, initialMode) {
+  const wrap = document.createElement("div");
+  wrap.className = "preset-bar";
+  const labelEl = document.createElement("span");
+  labelEl.className = "preset-label";
+  labelEl.textContent = "Quick presets";
+  const group = document.createElement("div");
+  group.className = "preset-buttons";
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "Quick tuning presets");
+  const clampDepth = (v) => Math.min(max, Math.max(min, v));
+  const clampDead = (v) => Math.min(Math.floor((max - 1) / 2), Math.max(0, v));
+  for (const preset of tuningPresets) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "preset-" + preset.id;
+    btn.className = "preset-chip";
+    btn.dataset.preset = preset.id;
+    const strong = document.createElement("strong");
+    strong.textContent = preset.name;
+    const sub = document.createElement("small");
+    sub.textContent = preset.summary;
+    btn.append(strong, sub);
+    btn.onclick = () => {
+      saveError = "";
+      if (preset.mode === initialMode) delete draft.mode;
+      else draft.mode = preset.mode;
+      if (preset.mode === 0) {
+        const act = clampDepth(preset.actuation);
+        if (act === mixedValue(5)) delete draft.actuation;
+        else draft.actuation = act;
+        delete draft.first;
+        delete draft.press;
+        delete draft.release;
+      } else {
+        const first = clampDepth(preset.first);
+        const press = clampDepth(preset.press);
+        const release = clampDepth(preset.release);
+        if (first === mixedValue(9)) delete draft.first;
+        else draft.first = first;
+        if (press === mixedValue(11)) delete draft.press;
+        else draft.press = press;
+        if (release === mixedValue(13)) delete draft.release;
+        else draft.release = release;
+        delete draft.actuation;
+      }
+      const top = clampDead(preset.top);
+      const bottom = clampDead(preset.bottom);
+      if (top === mixedValue(15)) delete draft.top;
+      else draft.top = top;
+      if (bottom === mixedValue(17)) delete draft.bottom;
+      else draft.bottom = bottom;
+      drawKeyMap({ selectedOnly: true });
+      render();
+      $("fields").querySelector('.preset-chip[data-preset="' + preset.id + '"]')?.focus({ preventScroll: true });
+      if (changed()) scheduleSave(0);
+      else {
+        syncControls();
+        notice("Selected keys already match " + preset.name);
+      }
+    };
+    group.append(btn);
+  }
+  wrap.append(labelEl, group);
+  parent.append(wrap);
+}
+let listeningRemapKey = false;
 function render() {
   const p = bytes(original);
   $("fields").replaceChildren();
@@ -1154,7 +1532,7 @@ function render() {
     if (tab !== "tuning") {
       const modes = [
         [0, "Fixed actuation"],
-        [1, "Rapid Trigger"],
+        [1, "Rapid Trigger (Continuous)"],
         [2, "Interval Rapid Trigger"],
       ];
       if (initial === null) modes.unshift([-1, "Mixed modes"]);
@@ -1196,7 +1574,7 @@ function render() {
     });
     for (const [name, id, offset] of controls) {
       if (id === "press") {
-        const [row, label] = field("Split sensitivity");
+        const [row, label] = field("Separate press and release");
         const box = document.createElement("input");
         box.type = "checkbox";
         box.id = label.htmlFor = "splitSensitivity";
@@ -1213,10 +1591,40 @@ function render() {
       }
       if (!split && id === "release") continue;
       const linked = !split && id === "press";
-      const value = mixedValue(offset);
-      numeric(linked ? "Re-press and release" : name, id, linked && value !== mixedValue(13) ? null : value,
+      const values = Object.values(snapshots).flatMap(raw => {
+        const p = bytes(raw);
+        return linked ? [u16(p,offset), u16(p,13)] : [u16(p,offset)];
+      });
+      numeric(linked ? "Re-press and release" : name, id, values,
         offset >= 15 ? 0 : min, max, 1000, "mm", linked);
     }
+    const explanations = {
+      actuation: "Depth where a press registers and resets. Shallower (0.1–0.4 mm) feels faster; deeper (1.5–2.0 mm) helps prevent accidental typos.",
+      first: "Initial travel from rest before Rapid Trigger engages. Lower (0.1–0.4 mm) responds instantly; higher (1.0–1.5 mm) lets you rest fingers safely.",
+      top: "Ignored movement near the resting top of the switch. Keeping 0.10–0.20 mm prevents wobble or light finger touches from false-triggering.",
+      bottom: "Ignored movement near bottom-out. Keeping 0.10–0.20 mm prevents tiny pressure shifts from accidentally dropping held keys like Shift or Ctrl.",
+      press: split
+        ? "How far the key must move downward after releasing to register a new press. 0.10–0.25 mm feels snappy for fast taps."
+        : "How far the key moves up to release or down to re-press. Lower values feel faster; 0.15–0.30 mm balances speed and stability.",
+      release: "How far the key must lift upward to stop the input. Lower values stop movement instantly in FPS games; higher values keep held keys steady.",
+      mode: mode === 0
+        ? "Standard mechanical-style trigger: presses and resets at one fixed depth. Great for typing or avoiding double taps."
+        : mode === 1
+          ? "Continuous Rapid Trigger: once past First actuation, lifting by Release resets immediately anywhere in travel, and pushing down by Re-press activates again."
+          : mode === 2
+            ? "Interval Rapid Trigger: dynamically re-triggers and resets while below First actuation, and fully resets once lifted above First actuation."
+            : "The selected keys use different trigger modes. Pick one mode to apply it across the selection.",
+    };
+    for (const [id, text] of Object.entries(explanations)) {
+      if ($(id)) describeSetting($(id), text);
+    }
+    const warn = document.createElement("p");
+    warn.id = "stabilityTip";
+    warn.className = "stability-tip";
+    warn.textContent =
+      "Stability tip: Ultra-small Rapid Trigger distances (< 0.05 mm) or 0 mm dead zones can pick up tiny finger tremor or desk vibration as double inputs or dropped holds. Try 0.10–0.20 mm if a key feels jittery.";
+    $("fields").append(warn);
+    syncStabilityTip();
     if (tab === "quick") {
       const host = $("fields"),
         card = (heading) => {
@@ -1225,33 +1633,31 @@ function render() {
           const h = document.createElement("h2");
           h.textContent = heading;
           section.append(h);
-          hwNode("span", h, $("selected").textContent, "quick-scope");
           return section;
         };
       const activation = card("Actuation Point"),
         rapid = card("Rapid Trigger");
-      hwNode("p", activation, "Distance from rest until the key registers a press.", "hint");
       const trigger = $("actuation") || $("first"),
         modeSelector = $("mode");
       if (trigger) activation.append(trigger.closest(".field"));
-      if (mode === 1) hwNode("p", rapid, "Release slightly to reset the key, then press down again to repeat.", "hint");
       if (modeSelector) rapid.append(modeSelector.closest(".field"));
       for (const id of ["splitSensitivity", "press", "release", "first"])
         if ($(id) && !activation.contains($(id))) rapid.append($(id).closest(".field"));
-      if (mode === 0) {
-        const desc = document.createElement("p");
-        desc.className = "hint";
-        desc.textContent = "Enable Rapid Trigger to set independent re-press and release distances.";
-        rapid.append(desc);
-      }
-      host.replaceChildren(activation, rapid);
+      const warnEl = host.querySelector(".stability-tip");
+      const tuning = document.createElement("fieldset");
+      tuning.className = "quick-tuning";
+      const legend = document.createElement("legend");
+      legend.textContent = "Applies to " + (selection.size <= 4 ? selectedKeys().map(physical).join(", ") : selection.size + " keys");
+      tuning.append(legend, activation, rapid);
+      if (warnEl) tuning.append(warnEl);
+      renderTuningPresets(tuning, min, max, initial);
+      host.replaceChildren(tuning);
+    } else {
+      renderTuningPresets($("fields"), min, max, initial);
+      buildTuningGuide($("fields"));
     }
     if (tab === "rt" && mode === 0)
-      hint("Rapid Trigger distances take effect when you enable a Rapid Trigger mode.");
-    if (tab === "rt" && mode === 1)
-      hint("Re-press is measured from where the key starts moving down again. Release is measured from where it starts moving up.");
-    if (tab === "tuning")
-      hint("Top and bottom dead zones ignore movement at either end of the switch’s travel.");
+      hint("Rapid Trigger distances take effect when you enable Rapid Trigger (Continuous) or Interval Rapid Trigger.");
   } else if (tab === "remap") {
     const current = mixedValue(5);
     const palette = hwNode("section", $("fields"), undefined, "remap-palette");
@@ -1260,12 +1666,58 @@ function render() {
     hwNode("label", assignment, "Assignment for " + (selection.size === 1 ? physical() : selection.size + " keys")).htmlFor = "code";
     const value = hwNode("output", assignment);
     value.id = "code";
-    const search = hwNode("input", header);
+    const searchTools = hwNode("div", header, undefined, "remap-search-tools");
+    const search = hwNode("input", searchTools);
     search.type = "search";
     search.setAttribute("aria-label","Find an assignment");
     search.placeholder = "Find an assignment…";
     search.id = "assignmentSearch";
     search.value = assignmentQuery;
+    const listenButton = hwButton(searchTools, "Press key to assign", () => {
+      if (listeningRemapKey) {
+        cancelRemapListen?.();
+        return;
+      }
+      const stop = () => {
+        if (!listeningRemapKey && cancelRemapListen !== stop) return;
+        listeningRemapKey = false;
+        if (cancelRemapListen === stop) cancelRemapListen = null;
+        window.removeEventListener("keydown", onKey, true);
+        window.removeEventListener("blur", stop);
+        if (listenButton.isConnected) {
+          listenButton.setAttribute("aria-pressed", "false");
+          listenButton.textContent = "Press key to assign";
+        }
+      };
+      const onKey = (event) => {
+        if (!listenButton.isConnected || tab !== "remap" || document.querySelector("dialog[open]")) {
+          stop();
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.code === "Escape") {
+          stop();
+          return;
+        }
+        const hidCode = codeToHidUsage(event.code);
+        stop();
+        if (hidCode !== null && base.includes(hidCode)) {
+          selectCode(hidCode);
+          notice("Assigned " + label(hidCode));
+        } else {
+          notice("That key isn’t in the standard keyboard assignment list.");
+        }
+      };
+      listeningRemapKey = true;
+      cancelRemapListen = stop;
+      listenButton.setAttribute("aria-pressed", "true");
+      listenButton.textContent = "Press any key… (Esc or click to cancel)";
+      window.addEventListener("keydown", onKey, true);
+      window.addEventListener("blur", stop);
+    });
+    listenButton.id = "remapListen";
+    listenButton.setAttribute("aria-pressed", "false");
     const special = new Set(Object.values(board.groups).flatMap((group) => Object.keys(group).map(Number)));
     const base = [...new Set([...names.keys(), ...board.factoryCodes])]
       .filter((c) => !special.has(c))
@@ -1482,7 +1934,7 @@ async function profilesPanel() {
     delete draft.incompleteColor;
     update("color", picker.value, stored());
   };
-  hwNode("p", section, "Switching profiles changes the effect and palette. Individual key and strip colors are shared.", "hint");
+  hwNode("p", section, "Switching profiles changes the effect and palette. Individual key and underglow colors are shared.", "hint");
   const lights = hwNode("div", section, undefined, "profile-actions");
   hwButton(lights, "Edit effects and per-key colors", () => openView("lighting", 0));
   if (board.effects[1]) hwButton(lights, "Edit underglow", () => openView("lighting", 1));
@@ -1544,6 +1996,181 @@ async function profilesPanel() {
   const module = await loadPanelModule("./vendor-profile.js", ["appendVendorProfiles"], formats, "SparkLink profiles");
   module?.appendVendorProfiles(formats);
 }
+const domCodeToHid = new Map(
+  Object.entries({
+    Enter: 40, Escape: 41, Backspace: 42, Tab: 43, Space: 44, Minus: 45, Equal: 46,
+    BracketLeft: 47, BracketRight: 48, Backslash: 49, Semicolon: 51, Quote: 52, Backquote: 53,
+    Comma: 54, Period: 55, Slash: 56, CapsLock: 57, PrintScreen: 70, ScrollLock: 71, Pause: 72,
+    Insert: 73, Home: 74, PageUp: 75, Delete: 76, End: 77, PageDown: 78,
+    ArrowRight: 79, ArrowLeft: 80, ArrowDown: 81, ArrowUp: 82, NumLock: 83,
+    NumpadDivide: 84, NumpadMultiply: 85, NumpadSubtract: 86, NumpadAdd: 87, NumpadEnter: 88,
+    Numpad0: 98, NumpadDecimal: 99, IntlBackslash: 100, ContextMenu: 101,
+    ControlLeft: 224, ShiftLeft: 225, AltLeft: 226, MetaLeft: 227,
+    ControlRight: 228, ShiftRight: 229, AltRight: 230, MetaRight: 231,
+  }),
+);
+for (let i = 0; i < 26; i++) domCodeToHid.set("Key" + String.fromCharCode(65 + i), 4 + i);
+for (let i = 0; i < 10; i++) domCodeToHid.set("Digit" + ((i + 1) % 10), 30 + i);
+for (let i = 1; i <= 9; i++) domCodeToHid.set("Numpad" + i, 88 + i);
+for (let i = 1; i <= 24; i++) domCodeToHid.set("F" + i, i <= 12 ? 57 + i : 91 + i);
+function codeToHidUsage(code) {
+  return domCodeToHid.has(code) ? domCodeToHid.get(code) : null;
+}
+
+const testerState = {
+  tested: new Set(),
+  active: new Map(),
+  log: [],
+  strafe: { lastCode: null, lastUp: 0, text: "Alternate A and D to measure strafe overlap or gap" },
+};
+function resetTesterStats() {
+  testerState.tested.clear();
+  testerState.active.clear();
+  testerState.log.length = 0;
+  testerState.strafe = { lastCode: null, lastUp: 0, text: "Alternate A and D to measure strafe overlap or gap" };
+  for (const cap of $("keyboard").querySelectorAll(".key.tested")) cap.classList.remove("tested");
+  syncTesterWidgets();
+}
+function syncTesterWidgets() {
+  const total = board?.keys?.length || 66;
+  const count = testerState.tested.size;
+  const pct = Math.round((100 * count) / Math.max(1, total));
+  const covText = $("testerCoverageText");
+  if (covText) covText.textContent = count + " / " + total + " keys tested";
+  const covBar = $("testerCoverageFill");
+  if (covBar) {
+    covBar.style.width = pct + "%";
+    covBar.parentElement?.setAttribute("aria-valuenow", String(pct));
+  }
+  const strafe = $("testerStrafe");
+  if (strafe && strafe.textContent !== testerState.strafe.text) strafe.textContent = testerState.strafe.text;
+  const logEl = $("testerLog");
+  if (logEl) {
+    if (!testerState.log.length) {
+      if (!logEl.querySelector(".tester-empty")) {
+        logEl.replaceChildren();
+        hwNode("p", logEl, "Press keys to record peak travel depth and hold duration.", "hint tester-empty");
+      }
+    } else {
+      logEl.replaceChildren();
+      for (const item of testerState.log) {
+        const row = hwNode("div", logEl, undefined, "tester-log-row");
+        hwNode("strong", row, item.name);
+        hwNode("span", row, (item.peak / 1000).toFixed(3) + " mm peak");
+        hwNode("span", row, item.holdMs + " ms");
+      }
+    }
+  }
+}
+function renderTesterPanel() {
+  const host = $("fields");
+  host.replaceChildren();
+  const heading = document.createElement("h2");
+  heading.textContent = "Pressed keys";
+  host.append(heading);
+  const live = document.createElement("output");
+  live.id = "pressedKeys";
+  live.textContent = "Waiting for keyboard scan…";
+  host.append(live);
+  hint("Press any key on the keyboard—every switch reports live analog depth and actuation without selecting it first.");
+
+  const tools = hwNode("div", host, undefined, "tester-tools");
+  const cov = hwNode("div", tools, undefined, "tester-block");
+  const covHead = hwNode("div", cov, undefined, "tester-block-head");
+  hwNode("h3", covHead, "Switch check");
+  hwNode("span", covHead, "", "hint").id = "testerCoverageText";
+  const bar = hwNode("div", cov, undefined, "tester-bar");
+  bar.setAttribute("role", "progressbar");
+  bar.setAttribute("aria-label", "Switch test coverage");
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", "100");
+  bar.setAttribute("aria-valuenow", "0");
+  hwNode("div", bar, undefined, "tester-bar-fill").id = "testerCoverageFill";
+  hwButton(cov, "Reset switch check", resetTesterStats);
+
+  const strafe = hwNode("div", tools, undefined, "tester-block");
+  hwNode("h3", strafe, "Counter-strafe monitor (A ↔ D)");
+  const strafeOut = hwNode("output", strafe, testerState.strafe.text, "tester-strafe");
+  strafeOut.id = "testerStrafe";
+
+  const logWrap = hwNode("div", tools, undefined, "tester-block");
+  const logHead = hwNode("div", logWrap, undefined, "tester-block-head");
+  hwNode("h3", logHead, "Recent keystrokes");
+  hwButton(logHead, "Clear log", () => {
+    testerState.log.length = 0;
+    syncTesterWidgets();
+  });
+  const logList = hwNode("div", logWrap, undefined, "tester-log");
+  logList.id = "testerLog";
+
+  for (const pos of testerState.tested) {
+    $("keyboard").querySelector('.key[data-pos="' + pos + '"]')?.classList.add("tested");
+  }
+  syncTesterWidgets();
+}
+function updateTesterStats(scan, now) {
+  let dirty = false;
+  const keyByPos = new Map(board.keys.map((k) => [posId(k), k]));
+  const aPos = board.keys.find((k) => k[2] === 4);
+  const dPos = board.keys.find((k) => k[2] === 7);
+  const aId = aPos ? posId(aPos) : null;
+  const dId = dPos ? posId(dPos) : null;
+  const entries = Object.entries(scan);
+  // Process releases before presses so same-scan A<->D switches are symmetric in both directions.
+  for (const [pos, [depth, pressed]] of entries) {
+    const prev = testerState.active.get(pos);
+    if (!pressed && prev) {
+      const entry = keyByPos.get(pos);
+      const code = entry?.[2];
+      const holdMs = Math.max(1, Math.round(now - prev.downAt));
+      testerState.log.unshift({ name: prev.name, peak: prev.peak, holdMs });
+      if (testerState.log.length > 16) testerState.log.length = 16;
+      testerState.active.delete(pos);
+      if (code === 4 || code === 7) {
+        const oppId = code === 4 ? dId : aId;
+        const opp = oppId ? testerState.active.get(oppId) : null;
+        if (opp) {
+          const overlap = Math.max(0, Math.round(now - Math.max(prev.downAt, opp.downAt)));
+          testerState.strafe.text = "Overlap · " + overlap + " ms (both A + D held)";
+        }
+        testerState.strafe.lastCode = code;
+        testerState.strafe.lastUp = now;
+      }
+      dirty = true;
+    } else if (pressed && prev && depth > prev.peak) {
+      prev.peak = depth;
+    }
+  }
+  for (const [pos, [depth, pressed]] of entries) {
+    if (!pressed || testerState.active.has(pos)) continue;
+    const entry = keyByPos.get(pos);
+    const code = entry?.[2];
+    const name = entry ? physical(entry) : pos;
+    if (!testerState.tested.has(pos)) {
+      testerState.tested.add(pos);
+      $("keyboard").querySelector('.key[data-pos="' + pos + '"]')?.classList.add("tested");
+      dirty = true;
+    }
+    testerState.active.set(pos, { downAt: now, peak: depth, name, code });
+    if (code === 4 || code === 7) {
+      const oppCode = code === 4 ? 7 : 4;
+      const oppId = code === 4 ? dId : aId;
+      if (!oppId || !testerState.active.has(oppId)) {
+        if (testerState.strafe.lastCode === oppCode && testerState.strafe.lastUp > 0) {
+          const gap = Math.round(now - testerState.strafe.lastUp);
+          if (gap <= 600) {
+            testerState.strafe.text =
+              gap <= 2
+                ? "Clean switch (<1 scan)"
+                : "Clean switch · " + gap + " ms gap";
+            dirty = true;
+          }
+        }
+      }
+    }
+  }
+  if (dirty) syncTesterWidgets();
+}
 function checkTesterScanAge(live) {
   if (!live.isConnected || tab !== "tester") return;
   const remaining = live.lastScanTime + 750 - performance.now();
@@ -1552,13 +2179,38 @@ function checkTesterScanAge(live) {
     return;
   }
   live.scanTimer = 0;
+  testerState.active.clear();
   for (const cap of $("keyboard").querySelectorAll(".key")) {
-    cap.classList.remove("pressed");
+    cap.classList.remove("pressed", "live-active", "live-pressed");
+    cap.style.removeProperty("--live-depth");
     cap.title = cap.dataset.legend;
   }
   live.textContent = "No recent keyboard scan";
 }
+let tickTimer = 0, tickRaf = 0, tickRunning = false;
+function wakeTick() {
+  if (tickRunning) return;
+  if (tickTimer) {
+    clearTimeout(tickTimer);
+    tickTimer = 0;
+  }
+  if (tickRaf) {
+    cancelAnimationFrame(tickRaf);
+    tickRaf = 0;
+  }
+  tick();
+}
 async function tick() {
+  if (tickRunning) return;
+  tickRunning = true;
+  if (tickTimer) {
+    clearTimeout(tickTimer);
+    tickTimer = 0;
+  }
+  if (tickRaf) {
+    cancelAnimationFrame(tickRaf);
+    tickRaf = 0;
+  }
   const version = context,
     start = performance.now();
   let interval = 1000 / 60;
@@ -1569,6 +2221,7 @@ async function tick() {
     }
     if (!board) {
       interval = 2250;
+      if (window.su66Demo?.active) return;
       if (window.browserUSB?.supported === false) return;
       if (!busy && !$("retryConnection").disabled && Date.now() - lastConnect >= 2200) await connect();
       return;
@@ -1584,36 +2237,83 @@ async function tick() {
     const travel = Boolean(travelSettings?.max) && visible(document.querySelector(".meter"));
     const keysVisible = visible($("keyboard"));
     const tester = tab === "tester" && (keysVisible || travel || visible($("pressedKeys")));
+    const wantsTuningScan = autoTrackKey && tuningViews.has(tab) && (keysVisible || travel);
+    const scanDue = tester || wantsTuningScan;
     const wantsRGB = !rgbPaused && (tab === "lighting" || (tuningViews.has(tab) && mapControl.value === "rgb"));
     const zone = !wantsRGB ? null : visible($("hwStrip")) ? 1 : keysVisible ? 0 : null;
-    const inputsVisible = travel || tester;
+    const inputsVisible = travel || tester || wantsTuningScan;
     if (!inputsVisible) interval = zone === null ? 100 : 1000 / 30;
+    else if (wantsTuningScan && !tester) interval = 1000 / 30;
     if (!inputsVisible && zone === null) {
       if (start - (tick.lastHeartbeat ?? -Infinity) < 750) return;
       tick.lastHeartbeat = start;
     }
     const frameDue = zone !== null && (!inputsVisible || start - lastFrame >= 31);
     const { depth, scan, frame } = await api("telemetry", {
-      travel,
-      scan: tester,
+      travel: travel && !scanDue,
+      scan: scanDue,
       frameZone: frameDue ? zone : null,
     });
     if (version !== context || !board || busy || document.hidden) return;
-    if (depth !== null) reportTravel(depth, scan ? scan[posId(key)][1] : null);
-    const live = scan && $("pressedKeys");
-    if (live) {
-      live.lastScanTime = performance.now();
-      if (!live.scanTimer) live.scanTimer = setTimeout(checkTesterScanAge, 750, live);
+    if (scan) {
+      lastScanTime = start;
+      const now = performance.now();
+      let activePos = null,
+        activePressed = false,
+        activeDepth = 0;
       const down = [];
-      for (const cap of document.querySelectorAll(".key")) {
-        const [travel, pressed] = scan[cap.dataset.pos];
-        cap.classList.toggle("pressed", pressed);
-        const title = cap.textContent + " · " + (travel / 1000).toFixed(3) + " mm";
-        if (cap.title !== title) cap.title = title;
-        if (pressed) down.push(cap.textContent);
+      for (const cap of $("keyboard").querySelectorAll(".key")) {
+        const pos = cap.dataset.pos;
+        const reading = scan[pos];
+        if (!reading) continue;
+        const [keyDepth, keyPressed] = reading;
+        const rec = keyMapRecords?.[pos] || snapshots?.[pos];
+        const capMax = rec ? u16(bytes(rec), 23) : travelSettings?.max || 3600;
+        const pct = keyDepth > 40 ? Math.min(100, (100 * keyDepth) / Math.max(1, capMax)) : 0;
+        if (pct > 0) {
+          cap.style.setProperty("--live-depth", pct.toFixed(1) + "%");
+          cap.classList.add("live-active");
+        } else {
+          cap.style.removeProperty("--live-depth");
+          cap.classList.remove("live-active");
+        }
+        if (tab === "tester") {
+          cap.classList.toggle("pressed", keyPressed);
+          const title = cap.textContent + " · " + (keyDepth / 1000).toFixed(3) + " mm";
+          if (cap.title !== title) cap.title = title;
+          if (keyPressed) down.push(cap.textContent);
+        } else {
+          cap.classList.toggle("live-pressed", keyPressed);
+        }
+        if (
+          (keyPressed && (!activePressed || keyDepth > activeDepth)) ||
+          (!activePressed && keyDepth >= 150 && keyDepth > activeDepth)
+        ) {
+          activePos = pos;
+          activePressed = keyPressed;
+          activeDepth = keyDepth;
+        }
       }
-      const message = down.length ? "Pressed · " + down.join(" + ") : "All keys released";
-      if (live.textContent !== message) live.textContent = message;
+      if (activePos) {
+        liveTrackedPos = activePos;
+        liveTrackHoldUntil = now + 1800;
+      } else if (liveTrackedPos && now > liveTrackHoldUntil) {
+        liveTrackedPos = null;
+      }
+      const tracked = autoTrackKey && liveTrackedPos && scan[liveTrackedPos] ? liveTrackedPos : posId(key);
+      if (scan[tracked]) reportTravel(scan[tracked][0], scan[tracked][1], tracked);
+      else if (depth !== null) reportTravel(depth, null, posId(key));
+
+      const live = $("pressedKeys");
+      if (live) {
+        live.lastScanTime = now;
+        if (!live.scanTimer) live.scanTimer = setTimeout(checkTesterScanAge, 750, live);
+        const message = down.length ? "Pressed · " + down.join(" + ") : "All keys released";
+        if (live.textContent !== message) live.textContent = message;
+        updateTesterStats(scan, now);
+      }
+    } else {
+      if (depth !== null) reportTravel(depth, null, posId(key));
     }
     if (frame) {
       lastFrame = start;
@@ -1623,12 +2323,17 @@ async function tick() {
     if (version === context || !board) notice(e.message);
     interval = 150;
   } finally {
+    tickRunning = false;
     // One request in flight. Deduct USB/HTTP time from the sample period.
-    if (window.browserUSB && interval <= 1000 / 60 && !document.hidden) {
+    if ((window.browserUSB || window.su66Demo?.active) && interval <= 1000 / 60 && !document.hidden) {
       const due = start + interval - 1;
-      const nextFrame = time => time >= due ? tick() : requestAnimationFrame(nextFrame);
-      requestAnimationFrame(nextFrame);
-    } else setTimeout(tick, Math.max(4, interval - (performance.now() - start)));
+      const nextFrame = time => {
+        tickRaf = 0;
+        if (time >= due) tick();
+        else tickRaf = requestAnimationFrame(nextFrame);
+      };
+      tickRaf = requestAnimationFrame(nextFrame);
+    } else tickTimer = setTimeout(tick, Math.max(4, interval - (performance.now() - start)));
   }
 }
 async function saveEdits() {
@@ -2011,8 +2716,88 @@ $("remapLayers").onclick = event => {
 };
 $("selectAll").onclick = () => selectSet(board.keys);
 $("selectWasd").onclick = () => selectSet(board.keys.filter((k) => [26, 4, 22, 7].includes(k[2])));
+$("selectMods").onclick = () => selectSet(board.keys.filter((k) => [224, 225, 226, 227, 228, 229, 230, 231, 61697].includes(k[2])));
+$("selectArrows").onclick = () => selectSet(board.keys.filter((k) => [79, 80, 81, 82].includes(k[2])));
 $("invertSelection").onclick = () => selectSet(board.keys.filter((k) => !selection.has(posId(k))));
 $("clearSelection").onclick = () => selectSet([]);
+if ($("autoTrackKey")) {
+  syncAutoTrackButton();
+  $("autoTrackKey").onclick = () => {
+    autoTrackKey = !autoTrackKey;
+    try { localStorage.setItem("su66.autoTrack", autoTrackKey ? "on" : "off"); } catch {}
+    if (!autoTrackKey) {
+      liveTrackedPos = null;
+      liveTrackHoldUntil = 0;
+      clearLiveKeyStates();
+      if ($("selectTrackedKey")) $("selectTrackedKey").hidden = true;
+      if ($("trackingPrefix")) {
+        $("trackingPrefix").textContent = "Tracking ";
+        $("trackingPrefix").hidden = selection.size <= 1;
+      }
+      if (travelSettings?.label) window.travelMotion?.select(travelSettings.label);
+    }
+    syncAutoTrackButton();
+  };
+}
+if ($("selectTrackedKey")) {
+  $("selectTrackedKey").onclick = () => {
+    const pos = $("selectTrackedKey").dataset.targetPos;
+    const target = board?.keys.find((k) => posId(k) === pos);
+    if (target) selectSet([target]);
+  };
+}
+if ($("tryDemo")) {
+  $("tryDemo").onclick = async () => {
+    if (!window.su66Demo) return;
+    if (busy) await activeJob;
+    if (busy || board) return;
+    window.su66Demo.start();
+    if ($("demoBanner")) $("demoBanner").hidden = false;
+    await connect();
+    if ($("status")) $("status").textContent = "Demo mode (virtual)";
+  };
+}
+if ($("exitDemo")) {
+  $("exitDemo").onclick = async () => {
+    if (!window.su66Demo || !canLeaveSwitchCalibration()) return;
+    if (busy) await activeJob;
+    if (busy) return;
+    clearTimeout(saveTimer);
+    draft = {};
+    hardwareEdits.clear();
+    saveError = "";
+    pendingHistory = null;
+    editDeltas = [];
+    clearingOverrideZone = "";
+    window.su66Demo.stop();
+    if ($("demoBanner")) $("demoBanner").hidden = true;
+    const message = window.browserUSB
+      ? window.browserUSB.supported === false
+        ? "Use current desktop Chrome or Edge over HTTPS, or open the Windows launcher."
+        : "Choose your SU66 Max to allow USB access on this computer."
+      : "Waiting for the SU66 Max. Connect it with a USB data cable.";
+    offline(message);
+  };
+}
+document.addEventListener("keydown", (event) => {
+  if (!board || busy || listeningRemapKey) return;
+  if (document.body.dataset.space === "settings" || document.querySelector("dialog[open]")) return;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement?.isContentEditable) return;
+  const k = event.key.toLowerCase();
+  if (k === "z" && !event.shiftKey) {
+    if (!$("undo").disabled) {
+      event.preventDefault();
+      $("undo").click();
+    }
+  } else if (k === "y" || (k === "z" && event.shiftKey)) {
+    if (!$("redo").disabled) {
+      event.preventDefault();
+      $("redo").click();
+    }
+  }
+});
 $("reload").onclick = () => {
   const reload = () => {
     keyMapRecords = null;
@@ -2022,10 +2807,12 @@ $("reload").onclick = () => {
     if (window.confirm("Discard the failed edit and reload the keyboard settings?")) job(reload);
   } else navigate(reload);
 };
-if (window.browserUSB) window.browserUSB.ondisconnect = offline;
+if (window.browserUSB) window.browserUSB.ondisconnect = (message) => {
+  if (!window.su66Demo?.active) offline(message);
+};
 window.addEventListener("DOMContentLoaded", async () => {
   await connect();
-  tick();
+  wakeTick();
 });
 if (!window.browserUSB) setInterval(() => fetch("/alive").catch(() => {}), 30000);
 window.addEventListener("beforeunload", (event) => {

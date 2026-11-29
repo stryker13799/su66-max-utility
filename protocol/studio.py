@@ -455,7 +455,7 @@ class Studio:
                     value = board.input_scan()
                 elif action == "telemetry":
                     value = {"depth": None, "scan": None}
-                    if data.get("scan") and data["target"] == "tester":
+                    if data.get("scan"):
                         row, col = board.key(data)
                         scan = board.input_scan()
                         value.update(depth=scan[f"{row}-{col}"][0], scan=scan)

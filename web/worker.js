@@ -110,10 +110,12 @@ self.onmessage = ({data:{id,action,data}}) => {
     try {
       runtime ??= initialize().catch(e => { runtime = null; throw e; });
       const request = await runtime;
+      if (action === "prepare") return;
       const reply = JSON.parse(await request.callPromising(action,JSON.stringify(data)));
       self.postMessage({id,reply});
     } catch (e) {
-      self.postMessage({id,reply:{offline:true,error:"Browser USB could not complete this request. " + e.message}});
+      if (action !== "prepare")
+        self.postMessage({id,reply:{offline:true,error:"Browser USB could not complete this request. " + e.message}});
     }
   });
 };

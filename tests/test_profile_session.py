@@ -16,6 +16,7 @@ class ProfileSessionTests(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         self.slot, self.session, self.system = 0, 1, 1
+        self.keys = [[2, 2, 26], [2, 3, 8]]
         self.maps = [{"2-2":26,"2-3":8} for _ in range(2)]
         self.fn_maps = [{"2-2":58,"2-3":59} for _ in range(2)]
         self.actuation = [800, 1200]
@@ -67,7 +68,7 @@ class ProfileSessionTests(unittest.TestCase):
             self.switch_on_export = False
         if action == "connect":
             value = dict(session=self.session, profile=self.slot, count=2, minimum=1, firmware="test",
-                         keys=[[2,2,26],[2,3,8]], effects={"0":20,"1":5}, names=["Daily","Game"], groups=GROUPS,
+                         keys=self.keys, effects={"0":20,"1":5}, names=["Daily","Game"], groups=GROUPS,
                          factoryCodes=[], shortcutKeys=[])
         elif self.slot != data["profile"]:
             return route.fulfill(json={"activeProfile":self.slot,"error":"The active profile changed."})
@@ -112,6 +113,144 @@ class ProfileSessionTests(unittest.TestCase):
                      "hw_general":{"rate":0,"rates":[0,3],"sleep":0,"system":self.system,"shake":0},
                      "telemetry":{"depth":0,"scan":None,"frame":None},"shortcuts":[]}[action]
         route.fulfill(json={"value":value})
+
+    def test_swiping_over_mixed_actuation_scrolls_without_saving(self):
+        original = self.records
+        def records(target, positions, layer):
+            result = original(target, positions, layer)
+            if target == "tuning" and "2-3" in result and not self.writes:
+                record = bytearray.fromhex(result["2-3"])
+                struct.pack_into("<H", record, 5, 1050)
+                result["2-3"] = record.hex()
+            return result
+        self.records = records
+        page = self.page
+        page.set_viewport_size({"width":390, "height":800})
+        page.locator(".selection summary").click()
+        page.locator("#selectAll").click()
+        slider = page.locator("#actuation-slider")
+        expect(page.locator("label[for=actuation]")).to_contain_text("0.8 to 1.05 mm")
+        slider.evaluate("el => el.scrollIntoView({block:'center'})")
+        cdp = page.context.new_cdp_session(page)
+        cdp.send("Emulation.setTouchEmulationEnabled", {"enabled":True, "maxTouchPoints":1})
+        def gesture(control, vertical):
+            box = control.bounding_box()
+            x, y = box["x"] + box["width"]/2, box["y"] + box["height"]/2
+            cdp.send("Input.dispatchTouchEvent", {"type":"touchStart","touchPoints":[{"x":x,"y":y}]})
+            for step in range(1,13):
+                point = {"x":x if vertical else x-step*3, "y":y-step*7 if vertical else y}
+                cdp.send("Input.dispatchTouchEvent", {"type":"touchMove","touchPoints":[point]})
+            if not vertical:
+                expect(page.locator("#actuation")).to_have_value(control.input_value())
+                self.assertFalse(self.write_attempts)
+            cdp.send("Input.dispatchTouchEvent", {"type":"touchEnd","touchPoints":[]})
+        start = page.evaluate("scrollY")
+        gesture(slider, vertical=True)
+        self.assertGreater(page.evaluate("scrollY"), start)
+        expect(slider).to_have_attribute("aria-valuetext","Mixed values, 0.8 to 1.05 mm")
+        expect(slider).to_have_accessible_name("Actuation and reset point slider. Mixed values, 0.8 to 1.05 mm")
+        expect(slider).to_have_value("0.925")
+        self.assertFalse(self.write_attempts)
+        brightness = page.locator("#quickBrightness")
+        brightness.evaluate("el => el.scrollIntoView({block:'center'})")
+        gesture(brightness, vertical=True)
+        expect(brightness).to_have_value("80")
+        expect(page.locator("output[for=quickBrightness]")).to_have_text("80%")
+        self.assertFalse(self.write_attempts)
+        slider.evaluate("el => el.scrollIntoView({block:'center'})")
+        gesture(slider, vertical=False)
+        expect(page.locator("#saveStatus")).to_have_text("Saved to keyboard")
+        self.assertEqual(self.writes,[("save_selection",0)])
+        expect(slider).to_have_accessible_name("Actuation and reset point slider")
+        self.assertFalse(page.locator(".mixed-range:visible").count())
+
+    def test_compact_distance_maps_mark_different_keys_without_zoom(self):
+        self.keys.extend([[2, 4, 21], [2, 5, 23], [2, 6, 28]])
+        records = self.records
+
+        def distances(target, positions, layer):
+            values = records(target, positions, layer)
+            for pos, record in values.items():
+                raw = bytearray.fromhex(record)
+                first = 275 if pos == "2-4" else 250
+                press = 1000 if pos == "2-5" else 1
+                release = 1000 if pos == "2-6" else 1
+                struct.pack_into("<B5H", raw, 4, 1, first, first, first, press, release)
+                values[pos] = raw.hex()
+            return values
+
+        self.records = distances
+        page = self.page
+        page.reload()
+        expect(page.locator(".key")).to_have_count(5)
+        for width in (320, 390):
+            page.set_viewport_size({"width":width, "height":800})
+            for metric, expected in (("actuation",["2-4"]), ("press",["2-5"]), ("release",["2-6"]), ("rapid",["2-5","2-6"])):
+                with self.subTest(width=width, metric=metric):
+                    page.locator("#mobileMapMetric").select_option(metric)
+                    marked = page.locator(".key[data-map-difference]")
+                    expect(marked).to_have_count(len(expected))
+                    self.assertEqual(marked.evaluate_all("caps => caps.map(cap => cap.dataset.pos)"), expected)
+                    self.assertIn("repeating-linear-gradient", marked.first.evaluate("cap => getComputedStyle(cap,'::before').backgroundImage"))
+                    expect(page.locator("#mapScale")).to_contain_text("Striped keys differ from")
+                    if metric == "rapid":
+                        expect(page.locator("#mapScale")).to_have_text("Striped keys differ from 0.001 mm re-press / 0.001 mm release.")
+                    expect(page.locator("#stage")).to_have_attribute("data-board-size","fit")
+        self.assertEqual(self.write_attempts, [])
+
+    def test_quick_map_switches_keep_controls_and_keyboard_in_place(self):
+        page = self.page
+        # Physical rows from the SU66 Max, including gaps and the split spacebar.
+        rows = [
+            [41, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 42],
+            [43, 20, 26, 8, 21, 23, 28, 24, 12, 18, 19, 47, 48, 49],
+            [57, 4, 22, 7, 9, 10, 11, 13, 14, 15, 51, 52, 0, 40],
+            [225, 0, 29, 27, 6, 25, 5, 17, 16, 54, 55, 56, 229, 82, 76],
+            [224, 227, 226, 0, 44, 0, 44, 0, 44, 230, 61697, 0, 80, 81, 79],
+        ]
+        self.keys = [[r, c, code] for r, row in enumerate(rows, 1) for c, code in enumerate(row) if code]
+        page.reload()
+        expect(page.locator(".key")).to_have_count(66)
+        for width in (1280, 1024, 768, 651, 390, 320):
+            page.set_viewport_size({"width": width, "height": 900})
+            compact = width <= 650
+            selector = "#mobileMapMetric" if compact else "[name=mapMetric][value=release]"
+            anchors = [selector, ".key", "#keyboard", "#panelTitle", "#quickHardware"]
+            baseline = None
+            for metric in ("rgb", "actuation", "rapid", "press", "release", "rgb"):
+                if compact:
+                    page.locator(selector).select_option(metric)
+                else:
+                    page.locator(f"[name=mapMetric][value={metric}]").check()
+                expect(self.picker).to_be_enabled()
+                positions = [page.locator(anchor).first.bounding_box() for anchor in anchors]
+                if baseline is None:
+                    baseline = positions
+                with self.subTest(width=width, metric=metric):
+                    for old, new in zip(baseline, positions):
+                        for dimension in ("x", "y", "height", "width"):
+                            self.assertAlmostEqual(old[dimension], new[dimension], delta=1)
+            self.assertEqual(page.locator("#chooseKey").input_value(), "2-2")
+            editor = page.locator(".panel.editor").bounding_box()
+            hardware = page.locator("#quickHardware").bounding_box()
+            self.assertGreaterEqual(hardware["y"], editor["y"] + editor["height"])
+            if compact:
+                page.locator(".selection summary").click()
+                page.locator("#selectAll").click()
+                picker = page.locator("#chooseKey")
+                expect(picker).to_be_visible()
+                expect(picker.locator("option:checked")).to_have_text("66 keys selected")
+                page.locator("#clearSelection").click()
+                expect(picker.locator("option:checked")).to_have_text("0 keys selected")
+                picker.select_option("2-2")
+                page.locator(".selection summary").click()
+        self.assertEqual(self.write_attempts, [])
+        page.locator("#expandNav").click()
+        page.locator("nav [data-tab=tuning]").click()
+        row = page.locator(".field:has(#bottom)")
+        number, unit = row.locator("input[type=number]").bounding_box(), row.locator(".unit").bounding_box()
+        self.assertGreaterEqual(unit["x"], number["x"] + number["width"])
+        self.assertAlmostEqual(unit["y"] + unit["height"]/2, number["y"] + number["height"]/2, delta=1)
 
     def test_undo_redo_survive_profile_changes_with_guarded_replay(self):
         page = self.page
@@ -244,9 +383,9 @@ class ProfileSessionTests(unittest.TestCase):
                         control.fill(value)
                     else:
                         control.select_option(value)
-                    if in_options:
-                        toggle.click()
                 self.reconnect_after("hw_light_base",change)
+                if in_options:
+                    toggle.click()
                 expect(toggle).to_have_attribute("aria-expanded","false")
                 attempts = self.write_attempts.copy()
                 page.get_by_role("button",name="Review settings").click()
@@ -394,7 +533,11 @@ class ProfileSessionTests(unittest.TestCase):
         page.locator('[data-tab="lighting"]').click()
         page.locator("#area").select_option("1")
         expect(pixels.first).to_have_attribute("data-rgb",strips[0][0])
+        expect(page.get_by_role("button", name="Pause preview", exact=True)).to_have_count(1)
+        expect(page.locator("#pauseRgb")).to_be_hidden()
         page.locator("#stripPause").click()
+        expect(page.get_by_role("button", name="Resume preview", exact=True)).to_have_count(1)
+        expect(page.get_by_role("button", name="Pause preview", exact=True)).to_have_count(0)
         before = len(requests)
         for rebuild in (lambda:page.get_by_role("button",name="Individual LEDs").click(),
                         lambda:page.locator("#hwLed").select_option("7")):
@@ -404,6 +547,7 @@ class ProfileSessionTests(unittest.TestCase):
             expect(page.locator("#stripCaption")).to_contain_text("Preview paused")
         page.locator("#area").select_option("0")
         expect(page.locator("#rgbCaption")).to_contain_text("Preview paused")
+        expect(page.locator("#pauseRgb")).to_have_text("Resume preview")
         self.assertEqual(key_rgb(),key_colors[0])
         self.assertEqual(len(requests),before)
 

@@ -22,14 +22,15 @@ This comparison uses the connected keyboard, SparkLink's deployed November 27, 2
 | --- | --- |
 | Quick Settings | Adjust the key backlight's brightness, animation speed, effect and LED banks, and choose a supported USB polling rate. Pause the on-screen RGB preview independently of the keyboard. |
 | Selection and key map | Quick Settings opens on live key backlighting. Drag to select a group, double-click a distance to select matches, or select WASD or the whole board. Rapid Trigger can show re-press and release together on each cap. |
-| Actuation Point | Set the fixed trigger depth and top/bottom dead zones for the selected keys. Fixed actuation and reset use one linked depth on this firmware. |
-| Rapid Trigger | Select continuous or interval triggering and set the initial actuation. Edit re-press and release together or use Split sensitivity to adjust them independently. |
-| Input Tester | Watch the selected keycap and spring move with the measured depth. The trace shows four seconds of travel, with gaps when sampling pauses. Pressed keys are highlighted on the map. |
-| Remap | Edit the base layer and three Fn layers with ordinary keys, Ctrl/Shift/Alt/Win combinations, media, mouse, keyboard-control, profile, lighting and macro assignments. |
-| Advanced Keys | Configure Dynamic Keystroke, Multi-Point Trigger, Mod Tap, Toggle, End Trigger, SOCD and Rapid Switch. The four SOCD choices are last-input priority, first-key priority, second-key priority and neutral output. |
-| Macros | Record or edit key-down and key-up events, delays, repetitions and playback behavior, then bind a slot to a key. |
+| Actuation Point | Set the fixed trigger depth and top/bottom dead zones for the selected keys, apply quick presets, or expand the inline tuning guide. Fixed actuation and reset use one linked depth on this firmware. |
+| Rapid Trigger | Select continuous or interval triggering and set the initial actuation, with plain-English explanations, stability tips for ultra-low values, and one-click presets. Edit both distances together or turn on Separate press and release. |
+| Input Tester | Watch any pressed key live across the whole board without selecting it first, track 66-key switch coverage, measure A/D counter-strafe overlap or gap, and inspect peak travel and hold duration in the keystroke log. |
+| Remap | Edit the base layer and three Fn layers with ordinary keys, Ctrl/Shift/Alt/Win combinations, media, mouse, keyboard-control, profile, lighting and macro assignments, or press a physical key to assign it directly. |
+| Advanced Keys | Configure Dynamic Keystroke, Multi-Point Trigger, Mod Tap, Toggle, End Trigger, SOCD and Rapid Switch with inline explanations and on-board badges. The four SOCD choices are last-input priority, first-key priority, second-key priority and neutral output. |
+| Macros | Record or edit key-down and key-up events, delays, repetitions and playback behavior with a live onboard memory meter, then bind a slot to a key. |
 | RGB Settings | Set effects, brightness, speed, direction, palette, color correction and custom colors for the key backlight or underglow. The key backlight's upper/lower banks have separate power controls. |
-| General settings and Switch selector | Configure polling rate, Windows/Mac layout, stabilization and lighting sleep. Change switch presets, calibrate switches or request a scoped factory reset. |
+| General settings and Switch selector | Configure polling rate, Windows/Mac layout, stabilization and lighting sleep. Browse translated English switch presets with brand filters and Chinese catalog search, calibrate switches with live progress, or request a scoped factory reset. |
+| Demo Mode | Explore the full configurator using an interactive 66-key virtual SU66 Max without connecting physical hardware, including simulated live travel and RGB. |
 | Polling rate diagnostics | Read the firmware setting and active Windows USB keyboard endpoint descriptors. Import raw USB 2.0 analyzer captures to measure host IN-token frequency. |
 | Updates and Interface | Check the hosted deployment or installed launcher, open the manufacturer’s firmware updater, and choose the startup page and default Quick Settings map for this browser. |
 | Profiles | Switch or rename onboard profiles, edit a profile hotkey from the top bar, undo or redo supported edits, and export or import SU66 Max Utility and SparkLink profile files. |

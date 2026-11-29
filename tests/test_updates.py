@@ -170,8 +170,9 @@ launcher.Studio.request = request
                 self.subTest(raced=raced),
                 patch.object(sys, "argv", ["launcher", "--port", "37666"]),
                 patch.object(
-                    launcher, "reuse_launcher", side_effect=[False] * 4 + [raced] * 4
+                    launcher, "has_launcher", side_effect=[False] * 4 + [raced] * 4
                 ),
+                patch.object(launcher, "reuse_launcher"),
                 patch.object(launcher, "UtilityServer", side_effect=OSError()) as bind,
                 patch.object(launcher, "show_notice") as notice,
             ):

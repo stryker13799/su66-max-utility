@@ -12,6 +12,11 @@
   const nav = document.querySelector("nav[aria-label='Keyboard configuration']");
   const menuButton = node("expandNav");
   const sidebar = node("sidebar");
+  const profilePicker = node("profile");
+  new IntersectionObserver(([entry]) => {
+    profilePicker.closest(".toolbar").toggleAttribute("data-profile-clipped",
+      entry.intersectionRatio < 1 && entry.boundingClientRect.top < 0);
+  }, {threshold: 1}).observe(profilePicker);
 
   function showMenu(show) {
     if (small.matches) {
@@ -41,7 +46,6 @@
     const settings = Boolean(nav.querySelector("[data-settings] [data-tab='" + active + "']"));
     const space = settings ? "settings" : "keyboard";
     lastView[space] = active;
-    node("workspaceName").textContent = settings ? "Settings" : "Keyboard";
     for (const group of nav.querySelectorAll(".nav-group")) group.hidden = group.hasAttribute("data-settings") !== settings;
     for (const button of workspaceButtons) {
       button.setAttribute("aria-pressed", String(button.dataset.space === space));
@@ -58,10 +62,10 @@
     if (!multiple || !touch.matches) node("touchSelect").setAttribute("aria-pressed", "false");
     const additive = node("touchSelect").getAttribute("aria-pressed") === "true";
     selectionTools.querySelector("summary").textContent = additive ? "Multi-select on" : "Selection tools";
-    node("stageLabel").textContent = active === "lighting" && !lightingPaint ? "Key backlight" : multiple && touch.matches
+    node("stageLabel").textContent = node("stage").dataset.boardSize === "fit" ? "Tap the map to enlarge it." : active === "lighting" && !lightingPaint ? "Key backlight" : multiple && touch.matches
       ? (additive ? "Tap keys to add or remove them" : "Tap a key to edit it")
       : multiple ? "Drag to select keys"
-      : (active === "tester" ? "Select a key to track its travel" : "Choose a key to edit its assignment");
+      : (active === "tester" ? "Press any key to test live travel" : "Choose a key to edit its assignment");
   }
 
   let renderedProfiles;
@@ -84,6 +88,7 @@
       node("menuShade").hidden = true;
     }
     const shortcuts = board?.shortcuts || {};
+    node("pinnedProfile").textContent = board ? profileLabel(board.profile).replace(/^\d+ · /, "Profile $&") : "";
     const active = shortcuts[board?.profile] || [];
     node("profileShortcut").hidden = !board;
     node("shortcutCaption").textContent = active[0] || "Shortcuts";

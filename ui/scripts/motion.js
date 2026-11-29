@@ -100,24 +100,27 @@
     coil(true);
 
     // A single translation moves the keycap, stem and spring seat together.
+    const actuated = Boolean(current?.pressed);
     ctx.save();
     ctx.translate(0, movement);
     shape(
       "M96 31 L117 31 L117 47 L123 49 L123 54 L91 54 L91 49 L96 47 Z",
-      gradient(91, 0, 123, 0, "#3f7867", "#aedcc2"),
-      "#729d88",
+      actuated
+        ? gradient(91, 0, 123, 0, "#5ba87f", "#d7f6c9")
+        : gradient(91, 0, 123, 0, "#3f7867", "#aedcc2"),
+      actuated ? "#9de5bc" : "#729d88",
     );
-    shape("M102 33 L109 33 L109 47 L102 47 Z", "#608d77");
+    shape("M102 33 L109 33 L109 47 L102 47 Z", actuated ? "#95dfb4" : "#608d77");
     shape(
       "M70 12 Q71 8 76 8 L136 8 Q141 8 143 12 L151 31 L146 36 L68 36 L63 32 Z",
       gradient(0, 9, 0, 36, "#687976", "#394743"),
-      "#95a7a0",
+      actuated ? "#ffd457" : "#95a7a0",
     );
     shape(
       "M75 11 L136 11 L142 24 Q140 26 135 26 L76 26 Q72 26 69 24 Z",
       gradient(0, 10, 0, 28, "#879591", "#667773"),
     );
-    shape("M68 30 L146 30 L143 34 L70 34 Z", "#4a5953");
+    shape("M68 30 L146 30 L143 34 L70 34 Z", actuated ? "#7a6a38" : "#4a5953");
     ctx.fillStyle = "#f5f7f5";
     ctx.font = "600 11px Segoe UI, sans-serif";
     ctx.textAlign = "center";
@@ -132,6 +135,27 @@
     if (!range) return;
     const x = 165,
       y = 35;
+    if (finite(current.topDead) && current.topDead > 0) {
+      const hTop = clamp(current.topDead / range) * 44;
+      ctx.fillStyle = "rgba(232, 118, 118, 0.32)";
+      ctx.fillRect(x - 3, y, 8, hTop);
+    }
+    if (finite(current.bottomDead) && current.bottomDead > 0) {
+      const hBot = clamp(current.bottomDead / range) * 44;
+      ctx.fillStyle = "rgba(232, 118, 118, 0.32)";
+      ctx.fillRect(x - 3, y + 44 - hBot, 8, hBot);
+    }
+    if (current.rtMode > 0 && finite(current.threshold)) {
+      const rtStart =
+        current.rtMode === 1
+          ? y + (finite(current.topDead) ? clamp(current.topDead / range) * 44 : 0)
+          : y + clamp(current.threshold / range) * 44;
+      const rtEnd = y + 44 - (finite(current.bottomDead) ? clamp(current.bottomDead / range) * 44 : 0);
+      if (rtEnd > rtStart) {
+        ctx.fillStyle = "rgba(113, 217, 154, 0.24)";
+        ctx.fillRect(x + 1, rtStart, 4, rtEnd - rtStart);
+      }
+    }
     ctx.strokeStyle = "#65706b";
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -153,7 +177,7 @@
       ctx.stroke();
     }
     const pointer = y + movement;
-    shape(`M${x - 7} ${pointer} l-5 -3 v6 z`, "#f1f6f2");
+    shape(`M${x - 7} ${pointer} l-5 -3 v6 z`, actuated ? "#ffd457" : "#f1f6f2");
     ctx.fillStyle = "#b0b9b4";
     ctx.font = "10px Segoe UI, sans-serif";
     ctx.textAlign = "left";
@@ -176,6 +200,18 @@
     if (!samples.length || !current.max || now - current.time >= 4000) return;
     const xAt = (stamp) => w * (1 - (now - stamp) / 4000);
     const yAt = (v) => 2 + (h - 4) * (1 - clamp(v / current.max));
+    if (finite(current.threshold)) {
+      const ty = yAt(current.threshold);
+      ctx.save();
+      ctx.strokeStyle = "#6c706f";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(0, ty);
+      ctx.lineTo(w, ty);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.beginPath();
     let lastX = xAt(samples[0].time),
       lastY = yAt(samples[0].depth);
@@ -192,6 +228,12 @@
     ctx.strokeStyle = "#ffd457";
     ctx.lineWidth = 1.7;
     ctx.stroke();
+    if (samples.length) {
+      ctx.fillStyle = current.pressed ? "#71d99a" : "#ffd457";
+      ctx.beginPath();
+      ctx.arc(lastX, lastY, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   function interpolate(now) {
@@ -211,7 +253,7 @@
   }
   function setText(id, value) {
     const el = byId(id);
-    if (el.textContent !== value) el.textContent = value;
+    if (el && el.textContent !== value) el.textContent = value;
   }
   let ageTimer = 0;
   function checkAge() {
@@ -245,6 +287,7 @@
     byId("signal").classList.remove("on");
     setText("motionRange", "");
     setText("motionThreshold", "");
+    setText("motionRt", "");
     setText("motionContact", "");
     delete byId("motionContact").dataset.pressed;
     queue();
@@ -254,6 +297,11 @@
     depth,
     max,
     threshold,
+    topDead,
+    bottomDead,
+    rtMode = 0,
+    rtPress,
+    rtRelease,
     label = "",
     pressed,
     preview = false,
@@ -265,7 +313,19 @@
     startDepth = previous ? interpolate(now) : depth;
     startTime = now;
     duration = previous && !reduced.matches ? Math.min(32, Math.max(0, time - previous.time)) : 0;
-    current = { time, depth, label, max: finite(max) && max > 0 ? max : null, threshold };
+    current = {
+      time,
+      depth,
+      label,
+      max: finite(max) && max > 0 ? max : null,
+      threshold,
+      topDead: finite(topDead) ? topDead : 0,
+      bottomDead: finite(bottomDead) ? bottomDead : 0,
+      rtMode: Number(rtMode) || 0,
+      rtPress: finite(rtPress) ? rtPress : null,
+      rtRelease: finite(rtRelease) ? rtRelease : null,
+      pressed: Boolean(pressed),
+    };
     samples.push({ time, depth });
     while (samples.length > 1 && samples[1].time < time - 4000) samples.shift();
     setText("travel", (depth / 1000).toFixed(3));
@@ -276,9 +336,17 @@
     byId("signal").classList.add("on");
     const thresholdLabel = preview ? "Actuation preview " : "Actuation ";
     setText("motionThreshold", finite(threshold) ? thresholdLabel + millimeters(threshold) + " mm" : "");
+    setText(
+      "motionRt",
+      current.rtMode > 0 && finite(current.rtPress) && finite(current.rtRelease)
+        ? "RT " +
+          millimeters(current.rtPress) +
+          (current.rtPress === current.rtRelease ? " mm" : " / " + millimeters(current.rtRelease) + " mm")
+        : "",
+    );
     setText("motionRange", current.max ? "Full travel " + millimeters(max) + " mm" : "");
     const contact = byId("motionContact");
-    setText("motionContact", pressed == null ? "" : pressed ? "Pressed" : "Released");
+    setText("motionContact", pressed == null ? "" : pressed ? "Actuated" : "Released");
     if (pressed == null) delete contact.dataset.pressed;
     else contact.dataset.pressed = String(Boolean(pressed));
     queue();
