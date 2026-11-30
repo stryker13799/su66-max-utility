@@ -32,6 +32,11 @@ The demo starts fresh each time you open it.
 In Quick Settings, click **Try the switch** and drag down on the switch to press it partway.
 Ease back up to find the release point, then press down again to see Rapid Trigger register another press on the travel graph.
 
+Choose **Compare before applying** beside the presets, then press and release the selected key once.
+The comparison freezes that stroke and shows which first-actuation depths it reached.
+Change either preset to compare the same movement again.
+The demo switch works here too.
+
 ## On the keyboard
 
 **Actuation and Rapid Trigger.**
@@ -39,6 +44,7 @@ To tune your movement keys together, click **WASD** below the map in Quick Setti
 The **Applies to** label shows which keys you’re editing.
 If their actuation distances differ, the field shows **Mixed** and the current range.
 Entering a distance applies it to every selected key.
+Undo and Redo name the last edit for the active profile and show the result in the toolbar.
 
 Switch the map from **Live RGB** to **Actuation** to see how far each key travels before it registers.
 Click a key and choose **Select matching** to select the other keys with the same setting.

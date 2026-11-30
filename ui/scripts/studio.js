@@ -1689,7 +1689,11 @@ function renderTuningPresets(parent, min, max, initialMode) {
     const panel = $("strokeCompare");
     panel.open = true;
     panel.querySelector("summary").focus({preventScroll:true});
-    panel.scrollIntoView({block:"center"});
+    requestAnimationFrame(() => {
+      if (!panel.open) return;
+      const target = window.su66Demo?.active && $("strokeResults").hidden ? demoPress.closest(".motion-stage") : panel;
+      target.scrollIntoView({block:"center"});
+    });
   });
   compare.className = "compare-presets";
   parent.append(wrap);

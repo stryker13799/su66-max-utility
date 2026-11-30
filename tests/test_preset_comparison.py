@@ -33,6 +33,11 @@ class PresetComparisonTests(unittest.TestCase):
             expect(status).to_contain_text("Press and release W")
             # Drive the same range control used by a finger or the arrow keys.
             slider = page.locator("#demoPress")
+            # The sticky toolbar must leave the drag target clear when Compare opens.
+            self.assertTrue(slider.evaluate("""el => {
+                const r = el.getBoundingClientRect();
+                return document.elementFromPoint(r.x + r.width / 2, r.top + 3) === el;
+            }"""))
             slider.focus()
             expect(page.locator("#travel")).to_have_text("0.000")
             def move(mm):
