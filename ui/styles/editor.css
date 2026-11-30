@@ -19,6 +19,19 @@
 #stage .board-scroll { padding-bottom: 14px; }
 .board-scroll-hint { display: none; }
 #stage :is(.board-controls,#remapLayers) { max-width: var(--board-width); }
+#layerReference { max-width: var(--board-width); margin: 0 auto 12px; border-block: 1px solid var(--line); }
+#layerReference summary { width: fit-content; padding: 9px 2px; cursor: pointer; }
+#layerSearch { max-width: 100%; width: 18rem; min-height: 40px; margin: 0 8px 8px 0; }
+#layerMatches { color: var(--muted); font-size: 13px; }
+#layerAssignments { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 4px; padding-bottom: 8px; }
+#layerAssignments button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding-inline: 9px; text-align: start; }
+#layerAssignments kbd { flex: none; color: var(--accent); font: inherit; font-weight: 600; }
+#layerAssignments p { margin: 0 0 4px; color: var(--muted); }
+body[data-view=remap] .key[data-layer-action]::after {
+  content: attr(data-layer-action); display: block; margin: 3px 1px 0; overflow: hidden; text-overflow: ellipsis;
+  color: var(--accent); font-size: 10px; line-height: 1.2;
+}
+#stage[data-board-size=fit] .key[data-layer-action]::after { display: none; }
 .board-controls { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px 16px; margin: 0 auto; }
 .board-controls:has(.selection[hidden]) { grid-template-columns: minmax(0,1fr); }
 #stage .map-tools {

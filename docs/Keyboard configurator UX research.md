@@ -51,3 +51,24 @@ Five cold Chrome loads per revision under the same simulated 75 ms latency and 1
 Startup JavaScript requests fell from nine to six by loading advanced controls, polling analysis and SparkLink profile sharing when opened.
 This measures the page starting up.
 The first USB connection also downloads the local protocol runtime.
+
+## November 30 · Finding an existing shortcut
+
+VIA's remapping flow starts with the layer and the physical key.
+It works well when you already know which key you want to change.
+Keychron documents a common source of confusion when the selected layer belongs to a different OS. [VIA remapping guide](https://www.keychron.com/blogs/archived/how-to-use-via-to-program-your-keyboard) · [Keychron layer guide](https://www.keychron.com/pages/choose-the-correct-layer-in-via)
+
+In Wootility's 60HE v2 demo, Quick Settings asks you to select keys before enabling the actuation controls.
+Its Remap screen keeps the profile and layer visible.
+The SU66 editor already preserves the selected keys when moving from tuning to Remap. [Wootility demo](https://wootility.io/) · [Wooting's per-key actuation guide](https://help.wooting.io/article/97-how-to-adjust-your-actuation-point)
+
+Finding the physical keys already assigned to an action was harder on the SU66 Max.
+The demo had four assignments on Fn 1, and the full names were clipped on the keycaps.
+A connected board had 50 assignments on the same layer.
+Remap now keeps the physical legends on the Fn map and provides a searchable list for the current OS, profile and layer.
+Selecting a result opens its assignment.
+The Base list shows overrides relative to the factory map.
+
+The hardware check found both volume-up assignments by searching once.
+In the demo, removing a shortcut and undoing the edit updated the list and the active search results.
+The next tuning experiment worth testing is replaying one sampled keystroke at two actuation settings, so an owner can see where the same stroke would register under each.

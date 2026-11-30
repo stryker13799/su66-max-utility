@@ -209,6 +209,12 @@ SOFTWARE.
           <button type="button" data-layer="3">Fn 3</button>
           <span id="remapLegend">Remapped key</span>
         </div>
+        <details id="layerReference" hidden>
+          <summary id="layerReferenceTitle">Layer assignments</summary>
+          <input id="layerSearch" type="search" aria-label="Filter layer assignments by key or action" placeholder="Find a key or action…">
+          <output id="layerMatches" for="layerSearch"></output>
+          <div id="layerAssignments"></div>
+        </details>
         <form id="mapTools" class="map-tools" hidden>
           <fieldset><legend>Key map</legend>
             <label><input name="mapMetric" type="radio" value="rgb" checked>Live RGB</label>

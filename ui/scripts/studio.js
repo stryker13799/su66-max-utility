@@ -270,6 +270,7 @@ function syncControls() {
   $("quickHardware").inert = busy || !board;
   syncBoardSize();
   $("remapLayers").inert = busy || !board;
+  $("layerReference").inert = busy || !board;
   $("mapTools").inert = busy || !board;
   $("matchKeys").disabled = busy || !board || !selection.size || !keyMapRecords || mapControl.value === "rgb";
   document.querySelector("nav").inert = busy || !board;
@@ -755,10 +756,12 @@ function highlight() {
     const mapped = layerMap[b.dataset.pos];
     const remapped = tab === "remap" && mapped && mapped[0] !== mapped[1];
     b.classList.toggle("remapped", Boolean(remapped));
+    delete b.dataset.layerAction;
     if (tab === "remap" && mapped) {
-      const assignment = mapped[0] === 1 ? "transparent" : label(mapped[0]);
+      const assignment = label(mapped[0]);
       const space = mapped[0] === 44 && b.dataset.legend.startsWith("Space");
-      b.firstElementChild.textContent = space ? b.dataset.legend : mapped[0] === 1 ? "·" : assignment;
+      b.firstElementChild.textContent = layer || space ? b.dataset.legend : assignment;
+      if (layer && mapped[0] !== 1) b.dataset.layerAction = assignment.replace(/^Activate profile /, "Profile ");
       b.title = b.dataset.legend + " mapped to " + assignment + (remapped ? " (factory: " + label(mapped[1]) + ")" : "");
       b.setAttribute("aria-label", b.title);
     } else {
@@ -1123,6 +1126,53 @@ async function loadPanelModule(path, exports, host, title) {
   notice(title + " unavailable");
   return null;
 }
+function filterLayerAssignments() {
+  const normalize = text => text.toLowerCase().replace(/\s+/g, "");
+  const query = normalize($("layerSearch").value);
+  let matches = 0;
+  for (const button of $("layerAssignments").querySelectorAll("button")) {
+    button.hidden = !normalize(button.textContent).includes(query);
+    if (!button.hidden) matches++;
+  }
+  $("layerMatches").textContent = query ? matches === 1 ? "1 match" : matches + " matches" : "";
+}
+$("layerSearch").oninput = filterLayerAssignments;
+function renderLayerReference() {
+  const list = $("layerAssignments");
+  const search = $("layerSearch");
+  const scope = [board.session, board.profile, remapSystem, layer].join("/");
+  if (search.dataset.scope !== scope) search.value = "";
+  search.dataset.scope = scope;
+  list.replaceChildren();
+  const layerName = layer ? "Fn " + layer : "Base";
+  for (const entry of board.keys) {
+    const mapping = layerMap[posId(entry)];
+    if (!mapping) continue;
+    const [assigned, factory] = mapping;
+    if (layer ? assigned === 1 : assigned === factory) continue;
+    const shortcut = layer ? layerName + " + " + physical(entry) : physical(entry);
+    const button = hwButton(list, undefined, async () => {
+      let target;
+      await navigate(async () => {
+        await applySelection([entry]);
+        target = $("code") || $("fields").querySelector("button");
+      });
+      if (target?.isConnected) {
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:"center"});
+      }
+    });
+    hwNode("kbd", button, shortcut);
+    hwNode("span", button, label(assigned));
+    button.setAttribute("aria-label", "Edit " + shortcut + ", assigned to " + label(assigned));
+  }
+  const count = list.childElementCount;
+  search.hidden = !count;
+  if (!count) search.value = "";
+  $("layerReferenceTitle").textContent = (layer ? layerName + " assignments" : "Changed keys on Base") + " (" + count + ")";
+  if (!count) hwNode("p", list, layer ? "Every key on this layer passes through." : "Every key has its factory assignment.");
+  filterLayerAssignments();
+}
 async function read({ reuseMap = false } = {}) {
   cancelRemapListen?.();
   if (tab !== "tester") testerState.active.clear();
@@ -1135,6 +1185,7 @@ async function read({ reuseMap = false } = {}) {
   $("fields").replaceChildren();
   if (tab !== "lighting" && !bulkTab() && selection.size !== 1) selection = new Set([posId(key)]);
   $("remapLayers").hidden = tab !== "remap";
+  $("layerReference").hidden = true;
   if (tab === "remap") {
     for (const button of $("remapLayers").querySelectorAll("button"))
       button.setAttribute("aria-pressed", Number(button.dataset.layer) === layer);
@@ -1142,6 +1193,8 @@ async function read({ reuseMap = false } = {}) {
     layerMap = current.mapping;
     remapSystem = current.system;
     $("remapBank").textContent = remapSystem === 1 ? "macOS keymap" : "Windows keymap";
+    renderLayerReference();
+    $("layerReference").hidden = false;
   }
   highlight();
   document
@@ -1684,6 +1737,7 @@ function render() {
     hwNode("label", assignment, "Assignment for " + (selection.size === 1 ? physical() : selection.size + " keys")).htmlFor = "code";
     const value = hwNode("output", assignment);
     value.id = "code";
+    value.tabIndex = -1;
     const searchTools = hwNode("div", header, undefined, "remap-search-tools");
     const search = hwNode("input", searchTools);
     search.type = "search";
