@@ -12,10 +12,10 @@ async function copyFile(source, target) {
 await mkdir(join(out, "runtime"), { recursive: true });
 await mkdir(join(out, "protocol"), { recursive: true });
 const assets = {
-  styles: ["studio.css","motion.css","editor.css","profile.css"],
+  styles: ["studio.css","motion.css","editor.css","profile.css","workbench.css"],
   scripts: ["demo.js","studio.js","compare.js","motion.js","shell.js","hardware.js","advanced.js","polling.js","updates.js","vendor-profile.js"],
   vendor: ["vendor-sdk.js","ThirdParty.txt"],
-  assets: ["su66-max.webp","observed-effects.webp"],
+  assets: ["su66-max.webp","observed-effects.webp","barlow-semi-condensed.woff2","Barlow-LICENSE.txt"],
 };
 for (const [folder, files] of Object.entries(assets))
   for (const file of files) await copyFile(join("ui",folder,file), join(out,file));

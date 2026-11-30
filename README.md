@@ -5,7 +5,7 @@ Set the actuation depth of a single key, tune Rapid Trigger, or change an onboar
 
 **[Open the live configurator](https://su66-max-utility.vercel.app/)** · [Verified hardware and feature coverage](docs/Feature%20coverage.md)
 
-![Quick Settings connected to an SU66 Max, with the keyboard showing its current RGB effect and the active onboard profile](docs/images/quick-settings.png)
+![Key tuning in the SU66 Max demo, with W selected and its presets below the keyboard](docs/images/quick-settings.png)
 
 ## Why I built it
 
@@ -21,7 +21,7 @@ This is an independent project for that board.
 
 1. Plug the **SU66 Max** into a USB data port and open the live configurator in a current desktop Chrome or Edge browser.
 2. Click **Choose keyboard**, select **SU66 Max** in the browser prompt, then click **Connect**.
-3. Pick an onboard profile in the top bar, open **Quick Settings**, and click a key on the map.
+3. Pick an onboard profile in the top bar, open **Key tuning**, and click a key on the map.
 4. Under **First actuation**, enter the distance you want and press Enter, or move the slider and release it.
    **Saved to keyboard** confirms the edit.
 
@@ -29,18 +29,17 @@ If the chooser is empty, check the cable and close other keyboard utilities that
 Compatibility with the original **SU66 (non-Max)** is unverified.
 Choose **Try a demo keyboard** to edit a simulated SU66 Max without plugging one in.
 The demo starts fresh each time you open it.
-In Quick Settings, click **Try the switch** and drag down on the switch to press it partway.
+In the **Key travel** panel, drag down on the demo switch to press it partway.
 Ease back up to find the release point, then press down again to see Rapid Trigger register another press on the travel graph.
 
-Choose **Compare before applying** beside the presets, then press and release the selected key once.
-The comparison freezes that stroke and shows which first-actuation depths it reached.
-Change either preset to compare the same movement again.
-The demo switch works here too.
+Choose **Compare presets** and move the depth slider to see which of the four presets would register a press.
+Choose **Record a press** to compare a press on the selected key, or **Play a demo press** to try it with the demo keyboard.
+Close the preview and choose a preset in the editor to save it to the selected keys.
 
 ## On the keyboard
 
 **Actuation and Rapid Trigger.**
-To tune your movement keys together, click **WASD** below the map in Quick Settings.
+To tune your movement keys together, click **WASD** below the map in Key tuning.
 The **Applies to** label shows which keys you’re editing.
 If their actuation distances differ, the field shows **Mixed** and the current range.
 Entering a distance applies it to every selected key.
@@ -63,7 +62,7 @@ The dialog shows which existing assignment will move before you save.
 ![Profile shortcut dialog showing slot 1, Fn 1 and G on the connected keyboard](docs/images/profile-shortcut.png)
 
 **RGB.**
-Quick Settings reads the live LED frame from the board.
+Key tuning reads the live LED frame from the board.
 Switching profiles restores that slot’s effects, brightness and palettes for both the key backlight and the underglow.
 On firmware `0.1.3.0`, colors painted onto individual keys or strip LEDs are shared across profiles.
 

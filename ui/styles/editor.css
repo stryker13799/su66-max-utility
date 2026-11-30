@@ -143,9 +143,6 @@ body[data-view=quick] #motionSwitch { display: block; height: 106px; }
 }
 #fields .preset-chip:hover { border-color: var(--selected-line); background: var(--raised); }
 #fields .preset-chip[aria-current=true] { border-color: var(--selected-line); background: var(--selected); }
-@media (max-width:650px) {
-  body[data-view=quick]:has(#demoBanner:not([hidden])) .panels .meter { order: -1; }
-}
 .preset-chip[aria-current=true] strong::after { content: " ✓"; color: var(--accent); }
 .preset-chip strong { font-size: 12px; font-weight: 650; color: var(--ink); }
 .preset-chip small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -348,7 +345,6 @@ body[data-view=lighting][data-lighting-scope=effects] #stageLabel { border:0; pa
   }
   #stage[data-board-size=fit] .value-map .key[data-map-difference] .key-legend { transform: translateY(-2px); }
   #stage #stageLabel:not(:empty) { flex-basis: 100%; border: 0; padding-left: 0; color: var(--muted); font-size: 12px; }
-  #stage[data-board-size=fit] .board-scroll { cursor: zoom-in; }
   #stage[data-board-size=fit] #keyboard:not(.value-map) { --key-face: 68%; }
   #stage[data-board-size=fit] #keyboard:not(.value-map) .key-legend { transform: translateY(-2px); }
   #stage[data-board-size=fit] .key { height: clamp(24px,5cqw,26px); padding-inline: 0; }

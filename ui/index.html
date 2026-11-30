@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#191a1b">
+  <meta name="theme-color" content="#132531">
   <title>SU66 Max Configurator</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23191a1b'/%3E%3Crect x='4' y='9' width='32' height='22' rx='3' fill='none' stroke='%23f1f2f4' stroke-width='2.5'/%3E%3Ctext x='20' y='26' text-anchor='middle' font-family='Arial' font-size='18' font-weight='bold' font-style='italic' fill='%23ffd457'%3ES%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="studio.css">
   <link rel="stylesheet" href="motion.css">
   <link rel="stylesheet" href="editor.css">
   <link rel="stylesheet" href="profile.css">
+  <link rel="stylesheet" href="workbench.css">
 </head>
 <body data-view="quick" data-connection="connecting">
   <!-- Tabler Icons
@@ -104,7 +105,7 @@ SOFTWARE.
       <nav aria-label="Keyboard configuration">
         <div class="nav-group">
           <h2>Overview</h2>
-          <button type="button" data-tab="quick" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-adjustments"></use></svg><span>Quick Settings</span></button>
+          <button type="button" data-tab="quick" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-adjustments"></use></svg><span>Key tuning</span></button>
           <button type="button" data-tab="profiles" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-grid-add"></use></svg><span>My Profiles</span></button>
         </div>
         <div class="nav-group">
@@ -143,7 +144,7 @@ SOFTWARE.
 
     <main id="workspace" tabindex="-1">
       <header class="toolbar">
-        <button type="button" id="expandNav" class="icon-button" aria-label="Show navigation" title="Show navigation"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-sidebar"></use></svg></button>
+        <button type="button" id="expandNav" class="icon-button" aria-label="Menu" title="Show navigation"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-sidebar"></use></svg><span>Menu</span></button>
         <div class="settings-context" hidden><span>SU66 Max</span><span aria-hidden="true">/</span>Settings</div>
         <div class="profile">
           <label class="profile-detail"><span>Active onboard profile</span><select id="profile" disabled><option>Waiting for keyboard</option></select></label>
@@ -166,10 +167,6 @@ SOFTWARE.
         <span id="historyFeedback" aria-hidden="true" hidden></span>
       </header>
 
-      <aside id="demoBanner" aria-label="Demo mode notice" hidden>
-        <div><strong>Demo keyboard</strong><span>Changes reset when you leave.</span><button id="trySwitch" type="button" hidden>Try the switch</button></div>
-        <button id="exitDemo" type="button">Leave demo</button>
-      </aside>
       <aside id="saveRecovery" aria-label="Save recovery notice" hidden>
         <div role="status"><strong>Last edit unverified</strong><div id="saveRecoveryText"></div><div id="recoveryHint"></div></div>
         <div class="recovery-actions">
@@ -196,11 +193,18 @@ SOFTWARE.
           </div>
           <figure class="connect-device">
             <img src="su66-max.webp" width="1096" height="616" fetchpriority="high" alt="Black split-spacebar SU66 Max on a desk">
-            <figcaption>Everglide SU66 Max</figcaption>
+            <figcaption><span>Everglide SU66 Max</span><span>Split spacebar layout</span></figcaption>
           </figure>
         </div>
       </section>
-      <div class="section-top"><h1 id="panelTitle" tabindex="-1">Quick Settings</h1></div>
+      <div class="section-top">
+        <h1 id="panelTitle" tabindex="-1">Key tuning</h1>
+        <aside id="demoBanner" aria-label="Demo mode notice" hidden>
+          <div><strong>Demo keyboard</strong><span>Edits reset on exit.</span></div>
+          <button id="trySwitch" type="button" hidden>Try the switch</button>
+          <button id="exitDemo" type="button">Leave demo</button>
+        </aside>
+      </div>
       <section id="stage" aria-label="Physical keyboard layout">
         <div id="remapLayers" role="group" aria-label="Remap layer" hidden>
           <span id="remapBank">Keymap</span>
@@ -273,21 +277,35 @@ SOFTWARE.
           <div class="motion-readout"><div class="reading"><strong id="travel">--</strong><span>mm</span></div><div class="motion-reference"><span id="motionThreshold"></span><span id="motionRt"></span><span id="motionRange"></span></div></div>
           <canvas id="graph" aria-label="Measured travel of the tracked key over the last four seconds"></canvas>
           <div class="graphfoot"><span>Last 4 seconds</span></div>
-          <details id="strokeCompare" hidden>
-            <summary>Compare first actuation</summary>
-            <p id="strokeStatus" role="status" tabindex="-1"></p>
-            <div id="strokeResults" hidden>
-              <canvas id="strokePlot" role="img" aria-label="Recorded depth and the two preset actuation points"></canvas>
-              <div class="stroke-choice"><label for="strokeA">A</label><select id="strokeA" aria-label="First comparison preset"></select><output for="strokeA" id="strokeResultA"></output></div>
-              <div class="stroke-choice"><label for="strokeB">B</label><select id="strokeB" aria-label="Second comparison preset"></select><output for="strokeB" id="strokeResultB"></output></div>
-              <p class="stroke-caption">Each dot marks the first sample that reached that preset’s actuation depth.</p>
-            </div>
-            <button type="button" id="strokeAgain" hidden>Record another press</button>
-          </details>
         </section>
       </div>
     </main>
   </div>
+
+  <dialog id="strokeCompare" aria-labelledby="compareTitle" aria-describedby="compareHelp">
+    <header class="compare-head">
+      <h2 id="compareTitle">Compare presets</h2>
+      <form method="dialog"><button type="submit" aria-label="Close comparison"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></form>
+    </header>
+    <p id="compareHelp">Try different depths to see when a key first registers. Choose a preset in the editor to save it.</p>
+    <div class="compare-mode" role="group" aria-label="Press source">
+      <button id="strokePreview" type="button" aria-pressed="true">Try a depth</button>
+      <button id="strokeRecord" type="button" aria-pressed="false">Record a press</button>
+    </div>
+    <div class="depth-input" id="depthInput">
+      <div><label for="strokeDepth">Press depth</label><output id="strokeDepthValue" for="strokeDepth"></output></div>
+      <input type="range" id="strokeDepth" min="0" step="10" autofocus>
+      <div class="depth-scale" aria-hidden="true"><span>Rest · 0 mm</span><span id="depthLimit"></span></div>
+    </div>
+    <div class="capture-input" id="captureInput" hidden>
+      <p id="strokeStatus" role="status" tabindex="-1"></p>
+      <button id="strokePad" type="button" hidden>Play a demo press</button>
+      <button id="strokeAgain" type="button" hidden>Record again</button>
+    </div>
+    <p id="compareSummary"></p>
+    <ul id="strokeResults" aria-label="Preset comparison"></ul>
+    <details id="strokeTrace" hidden><summary>View recorded travel</summary><canvas id="strokePlot" role="img" aria-label="Travel from the start of the press to its release"></canvas></details>
+  </dialog>
 
   <dialog id="shortcutDialog" aria-labelledby="shortcutTitle">
     <div class="panelhead"><h2 id="shortcutTitle">Profile shortcuts</h2><form method="dialog"><button type="submit" aria-label="Close profile shortcuts">Close</button></form></div>

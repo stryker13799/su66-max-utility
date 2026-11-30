@@ -113,7 +113,7 @@ const extras = {
 Object.entries(extras).forEach(([n, s]) => names.set(+n, s));
 for (let i = 0; i < 10; i++) names.set(89 + i, "Numpad " + ((i + 1) % 10));
 const titles = {
-  quick: "Quick Settings",
+  quick: "Key tuning",
   tuning: "Actuation Point",
   rt: "Rapid Trigger",
   remap: "Remap",
@@ -411,8 +411,8 @@ demoPress.oninput = () => {
 demoPress.onpointerup = demoPress.onpointercancel = demoPress.onblur = releaseDemoPress;
 window.addEventListener("blur", releaseDemoPress);
 $("trySwitch").onclick = () => {
-  demoPress.focus({preventScroll: true});
-  demoPress.closest(".meter").scrollIntoView({block: "center"});
+  demoPress.focus({preventScroll:true});
+  demoPress.closest(".motion-stage").scrollIntoView({block:"center"});
 };
 function resetGraph() {
   strokeComparison.reset();
@@ -441,7 +441,6 @@ function parseTravelRecord(raw, entry = key) {
 }
 function readTravelSettings(raw) {
   travelSettings = parseTravelRecord(raw, key);
-  if (tuningViews.has(tab) && selection.size && travelSettings.max >= board.minimum) $("strokeCompare").hidden = false;
   if (window.su66Demo?.active && travelSettings.max > 0) {
     releaseDemoPress();
     demoPress.max = travelSettings.max / 1000;
@@ -952,7 +951,7 @@ function renderInterface() {
   hwNode("p", box, "Saved in this browser on this computer.", "hint");
   for (const [key, label, choices] of [
     ["startup", "Open the utility on", ["quick","profiles","lighting","tuning","rt"].map(id => [id, titles[id]])],
-    ["quickMap", "Default Quick Settings map", [...mapControl].map(input => [input.value, input.parentElement.textContent.trim()])],
+    ["quickMap", "Default map in Key tuning", [...mapControl].map(input => [input.value, input.parentElement.textContent.trim()])],
   ]) {
     const control = hwSelect(box, label, key, choices, readPreference(key, choices.map(([id]) => id)));
     control.onchange = () => {
@@ -978,7 +977,7 @@ function syncBoardSize() {
   button.textContent = fit ? "Enlarge keys" : "Fit keyboard";
   if (available) $("stage").dataset.boardSize = fit ? "fit" : "large";
   else delete $("stage").dataset.boardSize;
-  $("keyboard").inert = busy || !board || fit || (tab === "lighting" && !lightingPaint);
+  $("keyboard").inert = busy || !board || (tab === "lighting" && !lightingPaint);
 }
 $("quickBoardSize").onclick = () => {
   const view = boardSizeView();
@@ -989,9 +988,6 @@ $("quickBoardSize").onclick = () => {
   window.refreshShell?.();
   if (enlarge) $("keyboard").querySelector('[tabindex="0"]')?.scrollIntoView({block:"nearest", inline:"nearest", container:"nearest"});
 };
-$("keyboard").parentElement.addEventListener("click", () => {
-  if ($("stage").dataset.boardSize === "fit") $("quickBoardSize").click();
-});
 narrowBoard.addEventListener("change", () => {
   drawKeyMap();
   window.refreshShell?.();
@@ -1642,7 +1638,7 @@ function renderTuningPresets(parent, min, max, initialMode) {
   const labelEl = document.createElement("span");
   labelEl.className = "preset-label";
   labelEl.id = "presetScope";
-  labelEl.textContent = "Presets change the trigger mode, distances and dead zones for the selected keys.";
+  labelEl.textContent = "Choose a preset to save its trigger mode, distances and dead zones to the selected keys.";
   const group = document.createElement("div");
   group.className = "preset-buttons";
   group.setAttribute("role", "group");
@@ -1684,9 +1680,12 @@ function renderTuningPresets(parent, min, max, initialMode) {
     };
     group.append(btn);
   }
-  wrap.append(labelEl, group);
-  const compare = hwButton(wrap, "Compare before applying", strokeComparison.open);
+  const head = hwNode("div", wrap, undefined, "preset-head");
+  hwNode("h2", head, "Tuning presets");
+  const compare = hwButton(head, "Compare presets", () => strokeComparison.open(max));
   compare.className = "compare-presets";
+  compare.setAttribute("aria-haspopup", "dialog");
+  wrap.append(labelEl, group);
   parent.append(wrap);
 }
 let listeningRemapKey = false;
@@ -1821,9 +1820,10 @@ function render() {
       tuning.className = "quick-tuning";
       const legend = document.createElement("legend");
       legend.textContent = "Applies to " + (selection.size <= 4 ? selectedKeys().map(physical).join(", ") : selection.size + " keys");
-      tuning.append(legend, activation, rapid);
-      if (warnEl) tuning.append(warnEl);
+      tuning.append(legend);
       renderTuningPresets(tuning, min, max, initial);
+      tuning.append(activation, rapid);
+      if (warnEl) tuning.append(warnEl);
       host.replaceChildren(tuning);
     } else {
       renderTuningPresets($("fields"), min, max, initial);
@@ -2408,7 +2408,7 @@ async function tick() {
         bounds && bounds.width && bounds.height && bounds.bottom > 0 && bounds.top < innerHeight,
       );
     };
-    const travel = Boolean(travelSettings?.max) && visible(document.querySelector(".meter"));
+    const travel = Boolean(travelSettings?.max) && (strokeComparison.capturing || visible(document.querySelector(".meter")));
     const keysVisible = visible($("keyboard"));
     const tester = tab === "tester" && (keysVisible || travel || visible($("pressedKeys")));
     const wantsTuningScan = autoTrackKey && !strokeComparison.capturing && tuningViews.has(tab) && (keysVisible || travel);

@@ -162,15 +162,19 @@ class KeyMapTests(unittest.TestCase):
             for width in (320,390):
                 page.set_viewport_size({"width":width,"height":800})
                 keyboard = page.locator("#keyboard")
-                expect(keyboard).to_have_attribute("inert", "")
+                expect(page.locator("#stage")).to_have_attribute("data-board-size", "fit")
+                expect(keyboard).not_to_have_attribute("inert", "")
                 touch_controls = page.locator(".toolbar :is(button,select):visible, #pauseRgb, #mobileMapMetric, #chooseKey, #quickBoardSize, #quickHardware :is(button,select,input):visible")
                 small_targets = touch_controls.evaluate_all("""elements => elements.filter(el => {
                     const box = el.getBoundingClientRect();
                     return box.width < 44 || box.height < 44;
                 }).map(el => el.id || el.textContent)""")
                 self.assertFalse(small_targets, small_targets)
-                page.locator(".board-scroll").click()
-                self.assertFalse(keyboard.evaluate("board => board.inert"))
+                e.click()
+                expect(e).to_have_attribute("aria-pressed", "true")
+                expect(page.locator("#stage")).to_have_attribute("data-board-size", "fit")
+                page.get_by_role("button",name="Enlarge keys").click()
+                expect(page.locator("#stage")).to_have_attribute("data-board-size", "large")
                 page.get_by_role("button",name="Fit keyboard").click()
                 profile.evaluate("el => window.scrollBy(0, el.getBoundingClientRect().top + 8)")
                 expect(page.locator("#pinnedProfile")).to_be_in_viewport()
