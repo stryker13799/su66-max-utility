@@ -248,9 +248,9 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             # Rapid Trigger explainability, stability tip, guide, and one-click preset
             page.locator('nav [data-tab="rt"]').click()
             page.locator("#mode").select_option("1")
-            expect(page.locator("#mode-help")).to_contain_text("Continuous Rapid Trigger")
+            expect(page.locator("#mode-help")).to_contain_text("anywhere in its active travel")
             page.locator("#mode").select_option("2")
-            expect(page.locator("#mode-help")).to_contain_text("Interval Rapid Trigger")
+            expect(page.locator("#mode-help")).to_contain_text("only past first actuation")
             page.locator("#press").fill("0.02")
             expect(page.locator(".stability-tip")).to_be_visible()
             page.locator(".guide-card summary").click()
@@ -329,8 +329,11 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             page.locator("#tryDemo").click()
             expect(page.locator("#demoBanner")).to_be_visible()
             expect(page.locator("#keyboard .key")).to_have_count(66)
-            expect(page.locator("#status")).to_have_text("Demo mode (virtual)")
+            expect(page.locator("#status")).to_have_text("Demo keyboard")
             demo_entered = True
+            page.locator("#preset-balanced").click()
+            expect(page.locator("#saveStatus")).to_have_text("Saved in demo")
+            expect(page.locator("#preset-balanced")).to_have_attribute("aria-current", "true")
 
             # Verify RT key press + release in Demo Mode logs exactly ONE keystroke (zero release bounce)
             page.locator('nav [data-tab="tester"]').click()
@@ -355,7 +358,7 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             # Verify Advanced Keys SOCD explainer + Cancel button on unsaved binding
             page.locator('nav [data-tab="advanced"]').click()
             page.get_by_role("button", name="SOCD / Snappy Tappy").click()
-            expect(page.locator(".adv-explainer")).to_contain_text("SOCD / Snappy Tappy")
+            expect(page.locator(".adv-explainer")).to_contain_text("when both are held")
             expect(page.locator(".adv-explainer")).not_to_contain_text("tournament-legal")
             expect(page.get_by_role("button", name="Cancel")).to_be_visible()
 
@@ -367,8 +370,48 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             page.locator("#exitDemo").click()
             expect(page.locator("#demoBanner")).to_be_hidden()
             expect(page.locator("#offlinePanel")).to_be_visible()
+            expect(page.locator("#tryDemo")).to_be_focused()
             self.assertIsNone(page.evaluate("interruptedEdit"))
             browser.close()
+
+    def test_browser_without_usb_can_try_demo(self):
+        server = self._start_server()
+        with sync_playwright() as pw:
+            page = pw.chromium.launch(channel="chrome").new_page(viewport={"width": 390, "height": 844}, has_touch=True)
+            page.add_init_script("""window.browserUSB = {
+                supported: false, request: async () => ({offline: true, error: 'USB unavailable'})
+            }""")
+            page.goto("http://" + server.host)
+            expect(page.locator("#retryConnection")).to_be_hidden()
+            expect(page.locator("#connectInstructions")).to_contain_text("Windows launcher")
+            page.get_by_role("button", name="Connection help").click()
+            expect(page.get_by_role("dialog", name="Connection help")).to_be_visible()
+            expect(page.locator("#editorHelp")).to_be_hidden()
+            page.keyboard.press("Escape")
+            page.get_by_role("button", name="Try a demo keyboard").click()
+            expect(page.locator("#panelTitle")).to_be_focused()
+            expect(page.locator("#keyboard .key")).to_have_count(66)
+            page.get_by_role("button", name="Try the switch").click()
+            slider = page.get_by_role("slider", name="Simulate W press depth")
+            expect(slider).to_be_focused()
+            box = slider.bounding_box()
+            touch = page.context.new_cdp_session(page)
+            # W starts in continuous RT at 0.4 mm with a 0.15 mm release.
+            # Release and re-press well below the first actuation point.
+            for event, fraction, state in [
+                ("touchStart", 0.10, "Released"), ("touchMove", 0.70, "Actuated"),
+                ("touchMove", 0.50, "Released"), ("touchMove", 0.65, "Actuated"),
+            ]:
+                touch.send("Input.dispatchTouchEvent", {"type": event, "touchPoints": [
+                    {"x": box["x"] + box["width"] / 2, "y": box["y"] + fraction * box["height"]}
+                ]})
+                expect(page.locator("#motionContact")).to_have_text(state)
+            touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            expect(page.locator("#travel")).to_have_text("0.000")
+            slider.press("End")
+            expect(page.locator("#motionContact")).to_have_text("Actuated")
+            slider.press("Home")
+            expect(page.locator("#motionContact")).to_have_text("Released")
 
 
 if __name__ == "__main__":

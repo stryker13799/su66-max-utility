@@ -166,8 +166,8 @@ SOFTWARE.
       </header>
 
       <aside id="demoBanner" aria-label="Demo mode notice" hidden>
-        <div><strong>Demo Mode</strong><span>Simulated Everglide SU66 Max · Press keys on your keyboard to test live travel, actuation, and Rapid Trigger.</span></div>
-        <button id="exitDemo" type="button">Connect real keyboard</button>
+        <div><strong>Demo keyboard</strong><span>Changes reset when you leave.</span><button id="trySwitch" type="button" hidden>Try the switch</button></div>
+        <button id="exitDemo" type="button">Leave demo</button>
       </aside>
       <aside id="saveRecovery" aria-label="Save recovery notice" hidden>
         <div role="status"><strong>Last edit unverified</strong><div id="saveRecoveryText"></div><div id="recoveryHint"></div></div>
@@ -184,11 +184,11 @@ SOFTWARE.
         <div class="connect-content">
           <div class="connect-pairing">
             <h1 id="offlineTitle">Connect your keyboard</h1>
-            <p id="connectInstructions">Plug in your SU66 Max with a USB data cable. The launcher reconnects automatically.</p>
+            <p id="connectInstructions">Plug in your SU66 Max with a USB data cable. The launcher checks for it automatically.</p>
             <p class="connect-progress" role="status">Looking for your keyboard…</p>
             <div class="connect-actions">
               <button id="retryConnection" type="button">Check connection</button>
-              <button id="tryDemo" type="button">Try Demo Mode</button>
+              <button id="tryDemo" type="button">Try a demo keyboard</button>
             </div>
             <p id="offlineReason" role="status"></p>
             <button id="offlineUpdates" type="button"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Updates and firmware</button>
@@ -199,7 +199,7 @@ SOFTWARE.
           </figure>
         </div>
       </section>
-      <div class="section-top"><h1 id="panelTitle">Quick Settings</h1></div>
+      <div class="section-top"><h1 id="panelTitle" tabindex="-1">Quick Settings</h1></div>
       <section id="stage" aria-label="Physical keyboard layout">
         <div id="remapLayers" role="group" aria-label="Remap layer" hidden>
           <span id="remapBank">Keymap</span>
@@ -257,7 +257,11 @@ SOFTWARE.
           </div>
           <div class="motion-stage">
             <div class="motion-head"><span><span id="trackingPrefix" hidden>Tracking </span><span id="graphKey">Selected key</span></span><span id="motionContact"></span></div>
-            <canvas id="motionSwitch" aria-hidden="true"></canvas>
+            <div class="switch-face">
+              <canvas id="motionSwitch" aria-hidden="true"></canvas>
+              <input id="demoPress" type="range" min="0" max="3.55" step="0.01" value="0" aria-orientation="vertical" aria-label="Simulated key depth" aria-describedby="demoPressHint" hidden>
+            </div>
+            <p id="demoPressHint" hidden>Drag down to press. Let go to release.</p>
           </div>
           <div class="motion-readout"><div class="reading"><strong id="travel">--</strong><span>mm</span></div><div class="motion-reference"><span id="motionThreshold"></span><span id="motionRt"></span><span id="motionRange"></span></div></div>
           <canvas id="graph" aria-label="Measured travel of the tracked key over the last four seconds"></canvas>
@@ -284,15 +288,19 @@ SOFTWARE.
     <div id="offlineUpdateContent"></div>
   </dialog>
   <dialog id="helpDialog" aria-labelledby="helpTitle">
-    <div class="panelhead"><h2 id="helpTitle">Using SU66 Max Configurator</h2><button type="button" id="closeHelp" class="icon-button" aria-label="Close help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg></button></div>
+    <div class="panelhead"><h2 id="helpTitle">Keyboard help</h2><button type="button" id="closeHelp" class="icon-button" aria-label="Close help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg></button></div>
     <h3>USB connection</h3>
-    <p>Connect the SU66 Max with a USB data cable and keep the local utility launcher running. If the keyboard stops responding, close other keyboard configuration tools and reconnect the cable.</p>
-    <p>The supported model is Everglide SU66 Max. Compatibility with the original SU66 is unverified.</p>
-    <h3>Select and edit keys</h3>
-    <p>Click a key or drag a rectangle around several keys. Hold Ctrl or Shift to add to a group. On a distance map, double-click a key or choose Select matching to select every key with that value. With a keyboard, Tab to the map, move with the arrow keys and press Enter to select.</p>
-    <h3>Onboard profiles</h3>
-    <p>Choose an onboard slot in the toolbar, or use its keyboard shortcut.</p>
-    <dl id="profileShortcuts" hidden></dl>
+    <p id="usbHelp">Keep the Windows launcher open. If it can't find your SU66 Max, close other keyboard utilities and reconnect it with a USB data cable.</p>
+    <p>This configurator supports the Everglide SU66 Max. The original SU66 hasn't been tested.</p>
+    <section id="editorHelp">
+      <h3>Select and edit keys</h3>
+      <p>Click a key to edit it. Drag to select a group, or hold Ctrl or Shift to add keys. On a distance map, double-click a key to select all keys with that value.</p>
+      <p>Using a keyboard? Tab to the map, move with the arrow keys and press Enter to select.</p>
+      <h3>Onboard profiles</h3>
+      <p>Choose an onboard slot in the toolbar, or use its keyboard shortcut.</p>
+      <dl id="profileShortcuts" hidden></dl>
+    </section>
+    <!-- Web analytics disclosure -->
   </dialog>
   <script src="demo.js"></script>
   <script src="motion.js"></script>

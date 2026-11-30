@@ -27,6 +27,10 @@ This is an independent project for that board.
 
 If the chooser is empty, check the cable and close other keyboard utilities that have the device open.
 Compatibility with the original **SU66 (non-Max)** is unverified.
+Choose **Try a demo keyboard** to edit a simulated SU66 Max without plugging one in.
+The demo starts fresh each time you open it.
+In Quick Settings, click **Try the switch** and drag down on the switch to press it partway.
+Ease back up to find the release point, then press down again to see Rapid Trigger register another press on the travel graph.
 
 ## On the keyboard
 
@@ -106,6 +110,11 @@ Open [localhost:8080](http://127.0.0.1:8080).
 For Vercel, use the **Other** framework preset.
 The repository specifies the build command and output directory.
 Include `[skip deploy]` in a Git commit message when updating GitHub without publishing the site.
+
+To count visitors, enable **Web Analytics** for this project in Vercel before deploying to production.
+The production web build sends page views for the configurator's root URL and respects Do Not Track and Global Privacy Control.
+The Analytics tab shows daily visitor estimates, page views, available referrers, browsers and device types.
+Keyboard input, profile names and USB activity are outside the analytics payload. [Vercel Web Analytics](https://vercel.com/docs/analytics)
 
 For the Windows edition, run these commands with 64-bit Python 3.12.
 

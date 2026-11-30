@@ -129,6 +129,11 @@ body[data-view=quick] #motionSwitch { display: block; height: 106px; }
   background: #1b1e1f; text-align: left;
 }
 #fields .preset-chip:hover { border-color: var(--selected-line); background: var(--raised); }
+#fields .preset-chip[aria-current=true] { border-color: var(--selected-line); background: var(--selected); }
+@media (max-width:650px) {
+  body[data-view=quick]:has(#demoBanner:not([hidden])) .panels .meter { order: -1; }
+}
+.preset-chip[aria-current=true] strong::after { content: " ✓"; color: var(--accent); }
 .preset-chip strong { font-size: 12px; font-weight: 650; color: var(--ink); }
 .preset-chip small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .stability-tip {

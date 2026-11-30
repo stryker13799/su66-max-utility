@@ -25,11 +25,13 @@ for (const file of ["usb.js","worker.js"]) await copyFile(join("web",file),join(
 await copyFile("web/hid.py",join(out,"protocol","hid.py"));
 for (const file of ["pyodide.mjs","pyodide.asm.js","pyodide.asm.wasm","python_stdlib.zip","pyodide-lock.json"])
   await copyFile(join("node_modules","pyodide",file),join(out,"runtime",file));
-const page = (await readFile("ui/index.html","utf8"))
-  .replace('<script src="motion.js">','<script src="usb.js"></script>\n  <script src="motion.js">')
-  .replace("Plug in your SU66 Max with a USB data cable. The launcher reconnects automatically.","Plug in via USB, then select SU66 Max in your browser’s device list.")
-  .replace(">Check connection<",">Choose keyboard<")
-  .replace("keep the local utility launcher running","choose the keyboard when your browser asks");
+let page = (await readFile("ui/index.html","utf8"))
+  .replace('<script src="motion.js">','<script src="usb.js"></script>\n  <script src="motion.js">');
+if (process.env.VERCEL_ENV === "production") {
+  await copyFile("web/analytics.js", join(out, "analytics.js"));
+  page = page.replace("</head>", '<script async src="analytics.js"></script>\n</head>')
+    .replace("<!-- Web analytics disclosure -->", "<p>This site uses Vercel to count visits. Keyboard input and settings stay out of analytics.</p>");
+}
 const build = digest.update(page).digest("hex").slice(0, 12);
 await writeFile(join(out, "index.html"), page.replace("<head>", `<head><meta name="su66-build" content="${build}">`));
 await writeFile(join(out, "release.json"), JSON.stringify({product: "su66-max-utility", edition: "web", build}));

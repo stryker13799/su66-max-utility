@@ -172,13 +172,15 @@ body[data-connection=connecting] .connect-progress { display:block; }
 #retryConnection { display:inline-flex; align-items:center; justify-content:center; min-height:44px; margin-top:0; padding:8px 20px; background:var(--accent); color:var(--accent-ink); font-size:15px; font-weight:650; }
 #retryConnection:hover:enabled { background:var(--accent-hover); }
 #tryDemo { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:8px 16px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:14px; font-weight:600; }
-#tryDemo:hover { border-color:var(--accent); color:var(--accent); background:var(--raised); }
-#demoBanner { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-top:12px; padding:10px 16px; border:1px solid var(--selected-line); border-radius:7px; background:var(--selected); font-size:13px; }
+#tryDemo:hover:enabled { border-color:var(--accent); color:var(--accent); background:var(--raised); }
+#retryConnection[hidden] + #tryDemo { background:var(--accent); color:var(--accent-ink); border-color:transparent; }
+#retryConnection[hidden] + #tryDemo:hover { background:var(--accent-hover); }
+#demoBanner { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px; }
 #demoBanner > div { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; }
-#demoBanner strong { color:var(--accent); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
-#demoBanner span { color:var(--ink); }
-#exitDemo { padding:7px 12px; font-size:12px; font-weight:650; background:var(--accent); color:var(--accent-ink); }
-#exitDemo:hover { background:var(--accent-hover); }
+#demoBanner strong { color:var(--accent); }
+#demoBanner span { color:var(--muted); }
+#exitDemo { padding:7px 10px; background:transparent; color:var(--ink); text-decoration:underline; text-underline-offset:3px; }
+#exitDemo:hover { background:var(--raised); }
 #offlineReason:not(:empty) { margin-top:12px; }
 #offlineUpdates { display:inline-flex; align-items:center; gap:8px; margin-top:10px; min-height:44px; padding:8px 4px; color:var(--muted); text-decoration:underline; text-underline-offset:3px; }
 #offlineUpdates .icon { width:16px; height:16px; }

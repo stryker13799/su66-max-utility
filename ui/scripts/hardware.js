@@ -1151,7 +1151,7 @@ async function hardwareRender() {
       switches,
       state.calibrating
         ? "Finish calibration below before changing switch presets."
-        : "Select keys on the layout, then match their preset to the physical switch installed on your board. Changing a preset clears calibration for those keys—run calibration below afterwards for accurate travel readings.",
+        : "Choose the switch installed in the selected keys. Changing the preset clears their calibration. Calibrate those keys again below.",
       "hint",
     );
     const calibration = hwCard(form, "Keyboard calibration", true);

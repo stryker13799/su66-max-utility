@@ -201,27 +201,27 @@ function templateOutput(code, mode) {
 }
 const advancedBadges = ["", "DKS", "MPT", "MT", "TGL", "END", "SOCD", "RS"];
 const advancedGuides = {
-  1: "Dynamic Keystroke (DKS): Trigger up to 4 actions at different points of a single press and release—for example, walk slowly on a shallow press (↓ 1) and sprint on a deep press (↓ 2). Check the boxes to tap at a point or hold across stages.",
-  2: "Multi-Point Trigger (MPT): Fires up to 3 different outputs in order as you press past each depth threshold.",
-  3: "Mod Tap (MT): Tap the key quickly for one output (like Esc or Space) or hold it longer than the Hold threshold for a modifier (like Ctrl or Shift).",
-  4: "Toggle Key (TGL): Press once to keep an output held down continuously, then press again to release it—handy for crouch, sprint, or auto-run.",
-  5: "End Trigger (END): Sends one output when pressed and a second output when the key rebounds/releases, great for rhythm games or quick-swap combos.",
-  6: "SOCD / Snappy Tappy: Resolves simultaneous opposing directional keys (like A and D). Last input prioritizes your newest strafe immediately; Neutral cancels both outputs when held together.",
-  7: "Rapid Switch / Rappy Snappy: Compares two keys continuously and outputs whichever one is pressed deeper—release pressure slightly on one key to switch immediately to the other.",
+  1: "Assign up to four outputs across one press and release. Choose the depth for each tap and use the Hold boxes to keep an output active between points.",
+  2: "Trigger up to three outputs in order as the key crosses each depth.",
+  3: "Tap for one output, such as Esc. Hold past the threshold for a modifier, such as Ctrl.",
+  4: "Press once to hold the output. Press again to release it.",
+  5: "Send one output on press and another on release.",
+  6: "Pair two keys, such as A and D. Choose which one registers when both are held.",
+  7: "Pair two keys. The one pressed farther down registers.",
 };
 const socdPriorityHelp = [
-  "Last input (Snappy Tappy): Pressing the second key overrides the first immediately, then resumes the first when released.",
-  "Selected key priority: This key always wins whenever both keys are held at once.",
-  "Partner key priority: The partner key always wins whenever both keys are held at once.",
-  "Neutral: Holding both keys cancels both outputs until one is released.",
+  "The last key pressed wins. Release it to resume the first key.",
+  "The selected key registers while both are held.",
+  "The partner key registers while both are held.",
+  "Both outputs stop until you release one key.",
 ];
 const macroModeHelp = [
   "Plays the macro for the set number of repetitions each time you press the key.",
-  "Plays on press; pressing again mid-macro restarts from step 1.",
-  "Plays on press; pressing again immediately stops playback.",
-  "Plays on press; pressing again stops after the current cycle finishes.",
-  "Loops continuously while the key is held and stops the instant you release it.",
-  "Loops while held and finishes the current cycle smoothly after you release it.",
+  "Press to play. Press again to restart from the first step.",
+  "Press to play. Press again to stop.",
+  "Press to play. Press again to stop after this cycle.",
+  "Repeat while held. Release to stop.",
+  "Repeat while held. Release to stop after this cycle.",
 ];
 function paintAdvancedBadges() {
   if (tab !== "advanced" || !advancedSnapshot?.bindings) return;
@@ -423,7 +423,7 @@ function showAdvanced() {
     }
     const maxDelay = Math.max(50, cfg.time || 0);
     timing("Switch delay", maxDelay);
-    hwNode("p", $("fields"), "Optional 0–" + maxDelay + " ms delay before switching outputs. Keep 0 ms for instant response.", "hint");
+    hwNode("p", $("fields"), "Delay before switching outputs, from 0 to " + maxDelay + " ms.", "hint");
   }
 }
 export async function advancedRender() {

@@ -332,7 +332,7 @@
     setText("graphKey", label || "Selected key");
     if (!ageTimer) ageTimer = setTimeout(checkAge, 750);
     delete byId("signal").dataset.stale;
-    setText("signal", "Live");
+    setText("signal", window.su66Demo?.active ? "Simulated" : "Live");
     byId("signal").classList.add("on");
     const thresholdLabel = preview ? "Actuation preview " : "Actuation ";
     setText("motionThreshold", finite(threshold) ? thresholdLabel + millimeters(threshold) + " mm" : "");

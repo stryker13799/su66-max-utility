@@ -233,6 +233,9 @@ function showShortcuts() {
   window.refreshShell?.();
 }
 let savedFeedbackTimer;
+function saveDestination() {
+  return window.su66Demo?.active ? "Saved in demo" : "Saved to keyboard";
+}
 function syncControls() {
   const state = !board
     ? "offline"
@@ -252,7 +255,7 @@ function syncControls() {
       error: "Couldn’t save",
       pending: "Editing",
 
-      saved: savedFeedbackTimer ? "Saved to keyboard" : "Connected",
+      saved: savedFeedbackTimer ? saveDestination() : window.su66Demo?.active ? "Demo" : "Connected",
     }[state];
     if (status.textContent !== text) status.textContent = text;
     status.title = saveError || text;
@@ -298,7 +301,27 @@ function clearLiveKeyStates() {
     cap.style.removeProperty("--live-depth");
   }
 }
+const demoPress = $("demoPress");
+function releaseDemoPress() {
+  demoPress.value = "0";
+  demoPress.setAttribute("aria-valuetext", "0 mm");
+  window.su66Demo?.setPress(null);
+}
+demoPress.oninput = () => {
+  if (!window.su66Demo?.active || demoPress.hidden) return;
+  demoPress.setAttribute("aria-valuetext", demoPress.value + " mm");
+  window.su66Demo.setPress(posId(key), Math.round(demoPress.valueAsNumber * 1000));
+  wakeTick();
+};
+demoPress.onpointerup = demoPress.onpointercancel = demoPress.onblur = releaseDemoPress;
+window.addEventListener("blur", releaseDemoPress);
+$("trySwitch").onclick = () => {
+  demoPress.focus({preventScroll: true});
+  demoPress.closest(".meter").scrollIntoView({block: "center"});
+};
 function resetGraph() {
+  releaseDemoPress();
+  demoPress.hidden = $("demoPressHint").hidden = $("trySwitch").hidden = true;
   travelSettings = null;
   liveTrackedPos = null;
   liveTrackHoldUntil = 0;
@@ -322,6 +345,12 @@ function parseTravelRecord(raw, entry = key) {
 }
 function readTravelSettings(raw) {
   travelSettings = parseTravelRecord(raw, key);
+  if (window.su66Demo?.active && travelSettings.max > 0) {
+    releaseDemoPress();
+    demoPress.max = travelSettings.max / 1000;
+    demoPress.setAttribute("aria-label", "Simulate " + travelSettings.label + " press depth");
+    demoPress.hidden = $("demoPressHint").hidden = $("trySwitch").hidden = false;
+  }
   window.travelMotion?.select(travelSettings.label);
 }
 function reportTravel(depth, pressed, trackedPos = posId(key)) {
@@ -1003,7 +1032,7 @@ async function connect() {
       ...options(Array.from({ length: board.count }, (_, i) => [i, profileLabel(i)])),
     );
     $("profile").value = board.profile;
-    $("status").textContent = window.su66Demo?.active ? "Demo mode (virtual)" : "Connected via USB";
+    $("status").textContent = window.su66Demo?.active ? "Demo keyboard" : "Connected via USB";
     $("status").className = "status on";
     $("keyCount").textContent = board.keys.length + " switch positions";
     $("firmware").textContent = "Firmware " + board.firmware;
@@ -1363,21 +1392,8 @@ let splitSensitivity = null, sensitivityScope = "";
 let assignmentCategory = "Keyboard", assignmentQuery = "";
 const tuningPresets = [
   {
-    id: "fps",
-    name: "FPS / Competitive",
-    summary: "0.40 mm · RT 0.15 mm",
-    mode: 1,
-    actuation: 400,
-    first: 400,
-    press: 150,
-    release: 150,
-    top: 150,
-    bottom: 150,
-  },
-  {
     id: "ultra",
-    name: "Ultra-Fast",
-    summary: "0.10 mm · RT 0.10 mm",
+    name: "Very shallow",
     mode: 1,
     actuation: 100,
     first: 100,
@@ -1387,9 +1403,19 @@ const tuningPresets = [
     bottom: 50,
   },
   {
+    id: "fps",
+    name: "Shallow",
+    mode: 1,
+    actuation: 400,
+    first: 400,
+    press: 150,
+    release: 150,
+    top: 150,
+    bottom: 150,
+  },
+  {
     id: "balanced",
-    name: "Balanced",
-    summary: "1.20 mm · RT 0.30 mm",
+    name: "Medium",
     mode: 1,
     actuation: 1200,
     first: 1200,
@@ -1400,8 +1426,7 @@ const tuningPresets = [
   },
   {
     id: "typing",
-    name: "Typing / Safe",
-    summary: "2.00 mm · Fixed",
+    name: "Deep",
     mode: 0,
     actuation: 2000,
     first: 2000,
@@ -1415,26 +1440,26 @@ function buildTuningGuide(parent) {
   const details = document.createElement("details");
   details.className = "guide-card";
   const summary = document.createElement("summary");
-  summary.textContent = "How Actuation, Rapid Trigger & Dead Zones work";
+  summary.textContent = "How trigger distances work";
   details.append(summary);
   const grid = document.createElement("div");
   grid.className = "guide-grid";
   const items = [
     [
       "Actuation Point",
-      "Fixed depth where a key press registers. Lower (0.1–0.4 mm) gives instant response for gaming; higher (1.5–2.0 mm) avoids typos while resting fingers.",
+      "At 1.5 mm, the key registers when you press it 1.5 mm from rest. In fixed mode it releases when you lift back past that point.",
     ],
     [
       "Rapid Trigger (Continuous)",
-      "Instead of waiting to lift past a fixed reset point, the key releases the moment you lift by your Release distance—and re-presses as soon as you push down by your Re-press distance.",
+      "After the first press, direction matters. With both distances set to 0.2 mm, lifting 0.2 mm releases the key. Pressing down 0.2 mm activates it again.",
     ],
     [
       "Interval Rapid Trigger",
-      "Dynamic re-press and release only while below First actuation. Lifting back above First actuation fully resets the key until you cross it again.",
+      "Rapid Trigger works in the part of the stroke past first actuation. Lift above that point and the next press must cross it again.",
     ],
     [
-      "Top & Bottom Dead Zones",
-      "Safety buffers at the very top and bottom of switch travel. Keeping 0.10–0.20 mm filters out stem wobble and tiny finger pressure shifts while holding keys.",
+      "Dead zones",
+      "If a held key releases when your finger shifts, increase the bottom dead zone. If a resting key registers a light touch, increase the top dead zone.",
     ],
   ];
   for (const [title, body] of items) {
@@ -1455,14 +1480,25 @@ function renderTuningPresets(parent, min, max, initialMode) {
   wrap.className = "preset-bar";
   const labelEl = document.createElement("span");
   labelEl.className = "preset-label";
-  labelEl.textContent = "Quick presets";
+  labelEl.id = "presetScope";
+  labelEl.textContent = "Presets change the trigger mode, distances and dead zones for the selected keys.";
   const group = document.createElement("div");
   group.className = "preset-buttons";
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", "Quick tuning presets");
+  group.setAttribute("aria-describedby", labelEl.id);
   const clampDepth = (v) => Math.min(max, Math.max(min, v));
   const clampDead = (v) => Math.min(Math.floor((max - 1) / 2), Math.max(0, v));
+  const saved = {mode: initialMode, actuation: mixedValue(5), first: mixedValue(9), press: mixedValue(11),
+    release: mixedValue(13), top: mixedValue(15), bottom: mixedValue(17)};
   for (const preset of tuningPresets) {
+    const settings = {mode: preset.mode, top: clampDead(preset.top), bottom: clampDead(preset.bottom)};
+    if (preset.mode === 0) settings.actuation = clampDepth(preset.actuation);
+    else {
+      settings.first = clampDepth(preset.first);
+      settings.press = clampDepth(preset.press);
+      settings.release = clampDepth(preset.release);
+    }
     const btn = document.createElement("button");
     btn.type = "button";
     btn.id = "preset-" + preset.id;
@@ -1471,37 +1507,19 @@ function renderTuningPresets(parent, min, max, initialMode) {
     const strong = document.createElement("strong");
     strong.textContent = preset.name;
     const sub = document.createElement("small");
-    sub.textContent = preset.summary;
+    const depth = (settings.first ?? settings.actuation) / 1000;
+    sub.textContent = depth + " mm · " + (preset.mode ? "RT " + settings.press / 1000 + " mm" : "Fixed");
+    if (Object.entries(settings).every(([field, value]) => saved[field] === value)) {
+      btn.setAttribute("aria-current", "true");
+      btn.title = "Matches the saved settings for every selected key";
+    }
     btn.append(strong, sub);
     btn.onclick = () => {
       saveError = "";
-      if (preset.mode === initialMode) delete draft.mode;
-      else draft.mode = preset.mode;
-      if (preset.mode === 0) {
-        const act = clampDepth(preset.actuation);
-        if (act === mixedValue(5)) delete draft.actuation;
-        else draft.actuation = act;
-        delete draft.first;
-        delete draft.press;
-        delete draft.release;
-      } else {
-        const first = clampDepth(preset.first);
-        const press = clampDepth(preset.press);
-        const release = clampDepth(preset.release);
-        if (first === mixedValue(9)) delete draft.first;
-        else draft.first = first;
-        if (press === mixedValue(11)) delete draft.press;
-        else draft.press = press;
-        if (release === mixedValue(13)) delete draft.release;
-        else draft.release = release;
-        delete draft.actuation;
+      for (const field of Object.keys(saved)) {
+        if (settings[field] === undefined || settings[field] === saved[field]) delete draft[field];
+        else draft[field] = settings[field];
       }
-      const top = clampDead(preset.top);
-      const bottom = clampDead(preset.bottom);
-      if (top === mixedValue(15)) delete draft.top;
-      else draft.top = top;
-      if (bottom === mixedValue(17)) delete draft.bottom;
-      else draft.bottom = bottom;
       drawKeyMap({ selectedOnly: true });
       render();
       $("fields").querySelector('.preset-chip[data-preset="' + preset.id + '"]')?.focus({ preventScroll: true });
@@ -1599,20 +1617,20 @@ function render() {
         offset >= 15 ? 0 : min, max, 1000, "mm", linked);
     }
     const explanations = {
-      actuation: "Depth where a press registers and resets. Shallower (0.1–0.4 mm) feels faster; deeper (1.5–2.0 mm) helps prevent accidental typos.",
-      first: "Initial travel from rest before Rapid Trigger engages. Lower (0.1–0.4 mm) responds instantly; higher (1.0–1.5 mm) lets you rest fingers safely.",
-      top: "Ignored movement near the resting top of the switch. Keeping 0.10–0.20 mm prevents wobble or light finger touches from false-triggering.",
-      bottom: "Ignored movement near bottom-out. Keeping 0.10–0.20 mm prevents tiny pressure shifts from accidentally dropping held keys like Shift or Ctrl.",
+      actuation: "Press past this depth to register a key. Lift above it to release.",
+      first: "How far you press from rest before Rapid Trigger takes over.",
+      top: "Ignore this much travel at the top of the stroke.",
+      bottom: "Ignore this much travel at the bottom of the stroke.",
       press: split
-        ? "How far the key must move downward after releasing to register a new press. 0.10–0.25 mm feels snappy for fast taps."
-        : "How far the key moves up to release or down to re-press. Lower values feel faster; 0.15–0.30 mm balances speed and stability.",
-      release: "How far the key must lift upward to stop the input. Lower values stop movement instantly in FPS games; higher values keep held keys steady.",
+        ? "How far you press down again after a release."
+        : "Lift by this distance to release. Press down by the same amount to trigger again.",
+      release: "How far you lift a held key before it releases.",
       mode: mode === 0
-        ? "Standard mechanical-style trigger: presses and resets at one fixed depth. Great for typing or avoiding double taps."
+        ? "The key presses and releases at the same depth."
         : mode === 1
-          ? "Continuous Rapid Trigger: once past First actuation, lifting by Release resets immediately anywhere in travel, and pushing down by Re-press activates again."
+          ? "After the first press, the key can release and re-press anywhere in its active travel."
           : mode === 2
-            ? "Interval Rapid Trigger: dynamically re-triggers and resets while below First actuation, and fully resets once lifted above First actuation."
+            ? "Rapid Trigger works only past first actuation. Lift above that point to reset."
             : "The selected keys use different trigger modes. Pick one mode to apply it across the selection.",
     };
     for (const [id, text] of Object.entries(explanations)) {
@@ -1622,7 +1640,7 @@ function render() {
     warn.id = "stabilityTip";
     warn.className = "stability-tip";
     warn.textContent =
-      "Stability tip: Ultra-small Rapid Trigger distances (< 0.05 mm) or 0 mm dead zones can pick up tiny finger tremor or desk vibration as double inputs or dropped holds. Try 0.10–0.20 mm if a key feels jittery.";
+      "If a key repeats or releases while held, try 0.1 to 0.2 mm for the affected distance or dead zone.";
     $("fields").append(warn);
     syncStabilityTip();
     if (tab === "quick") {
@@ -1991,7 +2009,7 @@ async function profilesPanel() {
         throw Error(result.error);
       }
       await refreshImportedProfile();
-      notice("Imported settings verified on keyboard");
+      notice("Imported settings verified");
     });
   const module = await loadPanelModule("./vendor-profile.js", ["appendVendorProfiles"], formats, "SparkLink profiles");
   module?.appendVendorProfiles(formats);
@@ -2072,7 +2090,7 @@ function renderTesterPanel() {
   live.id = "pressedKeys";
   live.textContent = "Waiting for keyboard scan…";
   host.append(live);
-  hint("Press any key on the keyboard—every switch reports live analog depth and actuation without selecting it first.");
+  hint(window.su66Demo?.active ? "Press a key on your keyboard to simulate its travel." : "Press a key to see its travel and actuation.");
 
   const tools = hwNode("div", host, undefined, "tester-tools");
   const cov = hwNode("div", tools, undefined, "tester-block");
@@ -2249,7 +2267,7 @@ async function tick() {
       tick.lastHeartbeat = start;
     }
     const frameDue = zone !== null && (!inputsVisible || start - lastFrame >= 31);
-    const { depth, scan, frame } = await api("telemetry", {
+    const { depth, pressed, scan, frame } = await api("telemetry", {
       travel: travel && !scanDue,
       scan: scanDue,
       frameZone: frameDue ? zone : null,
@@ -2300,7 +2318,7 @@ async function tick() {
       } else if (liveTrackedPos && now > liveTrackHoldUntil) {
         liveTrackedPos = null;
       }
-      const tracked = autoTrackKey && liveTrackedPos && scan[liveTrackedPos] ? liveTrackedPos : posId(key);
+      const tracked = autoTrackKey && document.activeElement !== demoPress && liveTrackedPos && scan[liveTrackedPos] ? liveTrackedPos : posId(key);
       if (scan[tracked]) reportTravel(scan[tracked][0], scan[tracked][1], tracked);
       else if (depth !== null) reportTravel(depth, null, posId(key));
 
@@ -2313,7 +2331,7 @@ async function tick() {
         updateTesterStats(scan, now);
       }
     } else {
-      if (depth !== null) reportTravel(depth, null, posId(key));
+      if (depth !== null) reportTravel(depth, pressed ?? null, posId(key));
     }
     if (frame) {
       lastFrame = start;
@@ -2399,7 +2417,7 @@ async function saveEdits() {
         showShortcuts();
       }
       if (done) await read();
-      notice(done > 1 ? "Saved to " + done + " keys" : "Saved to keyboard");
+      notice(done > 1 ? "Saved to " + done + " keys" : saveDestination());
     }
     clearTimeout(savedFeedbackTimer);
     savedFeedbackTimer = setTimeout(() => {
@@ -2522,7 +2540,7 @@ function editProfileShortcuts() {
         showShortcuts();
         if (tab === "remap") await read();
         dialog.close();
-        notice("Profile shortcut saved to keyboard");
+        notice("Profile shortcut saved");
       } catch (error) {
         outcome.textContent = error.message;
         if (error.message === stale || saved) mapping = null;
@@ -2754,7 +2772,7 @@ if ($("tryDemo")) {
     window.su66Demo.start();
     if ($("demoBanner")) $("demoBanner").hidden = false;
     await connect();
-    if ($("status")) $("status").textContent = "Demo mode (virtual)";
+    if (window.su66Demo.active) $("panelTitle").focus();
   };
 }
 if ($("exitDemo")) {
@@ -2777,6 +2795,8 @@ if ($("exitDemo")) {
         : "Choose your SU66 Max to allow USB access on this computer."
       : "Waiting for the SU66 Max. Connect it with a USB data cable.";
     offline(message);
+    window.refreshShell?.();
+    $("tryDemo").focus();
   };
 }
 document.addEventListener("keydown", (event) => {

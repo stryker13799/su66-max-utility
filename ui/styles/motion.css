@@ -41,8 +41,19 @@
 #motionContact { color: var(--muted); font-weight: 600; }
 #motionContact[data-pressed=true] { color: #8de5b5; }
 #motionSwitch { display: block; width: 100%; height: 137px; }
+.switch-face { position: relative; }
+#demoPress {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
+  writing-mode: vertical-lr; direction: ltr; opacity: 0; cursor: ns-resize; touch-action: none;
+}
+.motion-stage:has(#demoPress:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+#demoPressHint { margin: 0 0 5px; color: var(--muted); font-size: 12px; text-align: center; }
+#trySwitch { background: transparent; color: var(--accent); padding: 5px 0; text-decoration: underline; text-underline-offset: 3px; }
+#trySwitch:hover { color: var(--accent-hover); }
+@media (pointer:coarse) { #trySwitch { min-height:44px; } }
 body[data-view=quick] .motion-stage { background:#191c1d; border:1px solid #34383a; padding:8px 10px 4px; }
 body[data-view=quick] #motionSwitch { display:block; height:106px; }
+.switch-face:has(#demoPress:not([hidden])) #motionSwitch { height: 160px; }
 .motion-readout { flex-wrap: wrap; margin-top: 12px; }
 .meter .reading { margin: 0; }
 .meter .reading strong { font-size: clamp(25px,2.5vw,33px); }

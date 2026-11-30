@@ -2,6 +2,18 @@
   "use strict";
   const node = (id) => document.getElementById(id);
   const body = document.body;
+  const demoOnly = window.browserUSB?.supported === false;
+  if (window.browserUSB) {
+    node("retryConnection").hidden = demoOnly;
+    node("retryConnection").textContent = "Choose keyboard";
+    node("usbHelp").textContent = "Use desktop Chrome or Edge over HTTPS, or open the SU66 Max Utility launcher on Windows. If the keyboard is missing, check that the cable carries data, close other keyboard utilities and reconnect it.";
+    if (demoOnly) {
+      node("offlineTitle").textContent = "Try the SU66 Max";
+      node("connectInstructions").textContent = "To connect over USB, use desktop Chrome or Edge over HTTPS, or the Windows launcher. You can try the demo here.";
+    } else {
+      node("connectInstructions").textContent = "Plug in your SU66 Max with a USB data cable, then choose it in your browser.";
+    }
+  }
   const small = matchMedia("(max-width: 960px)");
   const touch = matchMedia("(pointer: coarse), (max-width: 650px)");
   const compactTools = matchMedia("(max-width: 650px)");
@@ -75,11 +87,9 @@
     body.dataset.connection = board ? "online" : offline ? "offline" : "connecting";
     nav.querySelector('[data-tab="gamepad"]').hidden = !board?.gamepad;
     node("offlinePanel").hidden = Boolean(board);
-    node("retryConnection").hidden = window.browserUSB?.supported === false;
-    node("connectInstructions").hidden = window.browserUSB?.supported === false;
     if (offline) {
       const message = node("keyboard").textContent.trim();
-      node("offlineReason").hidden = [
+      node("offlineReason").hidden = demoOnly || [
         "Waiting for the SU66 Max. Connect it with a USB data cable.",
         "Choose your SU66 Max to allow USB access on this computer.",
       ].includes(message) && !node("retryConnection").disabled;
@@ -166,6 +176,7 @@
     if (button.disabled) return;
     const label = button.textContent;
     button.disabled = true;
+    node("tryDemo").disabled = true;
     node("offlineReason").hidden = false;
     try {
       if (window.browserUSB) {
@@ -181,6 +192,7 @@
       offline(error.message);
     } finally {
       button.disabled = false;
+      node("tryDemo").disabled = false;
       button.textContent = label;
     }
   };
@@ -238,8 +250,13 @@
     node("offlineUpdateDialog").showModal();
   };
   const help = node("helpDialog");
-  node("railHelp").onclick = () => help.showModal();
-  node("offlineHelp").onclick = () => help.showModal();
+  function openHelp(editor) {
+    node("helpTitle").textContent = editor ? "Keyboard help" : "Connection help";
+    node("editorHelp").hidden = !editor;
+    help.showModal();
+  }
+  node("railHelp").onclick = () => openHelp(true);
+  node("offlineHelp").onclick = () => openHelp(false);
   node("closeHelp").onclick = () => help.close();
   help.addEventListener("click", (e) => {
     if (e.target !== help) return;

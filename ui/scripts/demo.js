@@ -76,6 +76,7 @@ window.su66Demo = (() => {
   let active = false;
   let lastStepAt = 0;
   const heldCodes = new Set();
+  let simulatedPress = null;
   const keyPhys = new Map();
   const ALLOWED_GLOBALS = new Set(["rate", "system", "shake", "sleep"]);
 
@@ -162,7 +163,7 @@ window.su66Demo = (() => {
     const code = typeof codeToHidUsage === "function" ? codeToHidUsage(e.code) : null;
     if (code != null) heldCodes.delete(code);
   }
-  function onBlur() { heldCodes.clear(); }
+  function onBlur() { heldCodes.clear(); simulatedPress = null; }
 
   function stepPhysics() {
     const prof = state.profiles[state.profile];
@@ -180,7 +181,8 @@ window.su66Demo = (() => {
       const top = getU16(raw, 15);
       const phys = keyPhys.get(id);
       const down = heldCodes.has(code);
-      phys.depth = down ? Math.min(max, phys.depth + step) : Math.max(0, phys.depth - step);
+      if (simulatedPress?.id === id) phys.depth = Math.min(max, simulatedPress.depth);
+      else phys.depth = down ? Math.min(max, phys.depth + step) : Math.max(0, phys.depth - step);
       if (mode === 0) {
         phys.rtActive = false;
         phys.anchor = 0;
@@ -306,11 +308,11 @@ window.su66Demo = (() => {
       return Promise.resolve({ value: { base: prof.lighting[0].base.slice(), dual: true, rate: state.rate, rates: state.rates } });
     }
     if (action === "telemetry") {
-      const scan = data.scan ? stepPhysics() : null;
+      const readings = stepPhysics();
       const id = posKey(data.row, data.col);
-      const depth = scan ? scan[id]?.[0] ?? 0 : stepPhysics()[id]?.[0] ?? 0;
+      const [depth, pressed] = readings[id] || [0, false];
       const frame = data.frameZone != null ? buildFrame(data.frameZone) : null;
-      return Promise.resolve({ value: { depth, scan, frame } });
+      return Promise.resolve({ value: { depth, pressed, scan: data.scan ? readings : null, frame } });
     }
     if (action === "read") {
       const id = posKey(data.row, data.col);
@@ -601,6 +603,7 @@ window.su66Demo = (() => {
 
   return {
     get active() { return active; },
+    setPress(id, depth) { simulatedPress = active && id ? {id, depth} : null; },
     start() {
       initState();
       active = true;
@@ -610,7 +613,7 @@ window.su66Demo = (() => {
     },
     stop() {
       active = false;
-      heldCodes.clear();
+      onBlur();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
