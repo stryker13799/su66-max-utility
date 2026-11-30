@@ -34,10 +34,10 @@ class PresetComparisonTests(unittest.TestCase):
             # Drive the same range control used by a finger or the arrow keys.
             slider = page.locator("#demoPress")
             # The sticky toolbar must leave the drag target clear when Compare opens.
-            self.assertTrue(slider.evaluate("""el => {
-                const r = el.getBoundingClientRect();
+            page.wait_for_function("""() => {
+                const el = document.getElementById('demoPress'), r = el.getBoundingClientRect();
                 return document.elementFromPoint(r.x + r.width / 2, r.top + 3) === el;
-            }"""))
+            }""", timeout=2000)
             slider.focus()
             expect(page.locator("#travel")).to_have_text("0.000")
             def move(mm):
@@ -76,3 +76,14 @@ class PresetComparisonTests(unittest.TestCase):
             move(0)
             page.select_option("#profile", "1")
             expect(page.locator("#strokeCompare")).not_to_have_attribute("open", "")
+            for physical_key, key_code in [("Enter", "Enter"), ("Space", "Space")]:
+                page.select_option("#chooseKey", label=physical_key)
+                page.get_by_role("button", name="Compare before applying").click()
+                expect(status).to_contain_text("Press and release")
+                expect(status).to_be_focused()
+                scroll = page.evaluate("scrollY")
+                page.keyboard.down(key_code)
+                expect(status).to_contain_text("Recording")
+                page.keyboard.up(key_code)
+                expect(status).to_contain_text("peak")
+                self.assertEqual(page.evaluate("scrollY"), scroll)

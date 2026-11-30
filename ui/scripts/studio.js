@@ -1685,16 +1685,7 @@ function renderTuningPresets(parent, min, max, initialMode) {
     group.append(btn);
   }
   wrap.append(labelEl, group);
-  const compare = hwButton(wrap, "Compare before applying", () => {
-    const panel = $("strokeCompare");
-    panel.open = true;
-    panel.querySelector("summary").focus({preventScroll:true});
-    requestAnimationFrame(() => {
-      if (!panel.open) return;
-      const target = window.su66Demo?.active && $("strokeResults").hidden ? demoPress.closest(".motion-stage") : panel;
-      target.scrollIntoView({block:"center"});
-    });
-  });
+  const compare = hwButton(wrap, "Compare before applying", strokeComparison.open);
   compare.className = "compare-presets";
   parent.append(wrap);
 }

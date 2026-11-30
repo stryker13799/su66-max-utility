@@ -20,12 +20,27 @@ const strokeComparison = (() => {
     panel.hidden = true;
     panel.open = false;
   }
+  function showCapture() {
+    requestAnimationFrame(() => {
+      if (!panel.open) return;
+      const target = window.su66Demo?.active && phase !== "done" ? demoPress.closest(".motion-stage") : panel;
+      target.scrollIntoView({block:"center"});
+    });
+  }
+  function open() {
+    if (panel.open) {
+      status.focus({preventScroll:true});
+      showCapture();
+    } else panel.open = true;
+  }
   function arm() {
     const previous = lastSample;
     clear();
     if (!travelSettings || !panel.open || panel.hidden) return;
     phase = "waiting";
     status.textContent = "Waiting for " + travelSettings.label + " to rest…";
+    status.focus({preventScroll:true});
+    showCapture();
     if (previous && performance.now() - previous.time <= window.travelMotion.maxSampleGap && previous.depth <= restBand) {
       lastSample = previous;
       ready();
@@ -132,13 +147,15 @@ const strokeComparison = (() => {
   choices[0].value = "fps";
   choices[1].value = "typing";
   panel.ontoggle = () => panel.open ? arm() : clear();
-  $("strokeAgain").onclick = () => {
-    arm();
-    status.focus({preventScroll:true});
+  $("strokeAgain").onclick = arm;
+  status.onkeydown = event => {
+    const scrollKeys = ["Space", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "PageDown", "PageUp", "Home", "End"];
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && scrollKeys.includes(event.code) &&
+        codeToHidUsage(event.code) === key[2]) event.preventDefault();
   };
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) interrupt();
   });
   new ResizeObserver(render).observe(plot);
-  return {sample, reset, get capturing() { return ["waiting", "ready", "recording"].includes(phase); }};
+  return {sample, reset, open, get capturing() { return ["waiting", "ready", "recording"].includes(phase); }};
 })();
