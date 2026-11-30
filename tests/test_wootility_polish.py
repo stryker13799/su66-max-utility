@@ -417,6 +417,40 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             self.assertIsNone(page.evaluate("interruptedEdit"))
             browser.close()
 
+    def test_tuning_history_describes_the_edited_key_on_touch(self):
+        server = self._start_server()
+        with sync_playwright() as pw:
+            page = pw.chromium.launch(channel="chrome").new_page(
+                viewport={"width": 390, "height": 844}, has_touch=True
+            )
+            page.route("**/api", lambda route: route.fulfill(json={"offline": True, "error": "No keyboard"}))
+            page.goto("http://" + server.host)
+            page.locator("#tryDemo").tap()
+            picker = page.locator("#chooseKey")
+            picker.select_option("2-3")
+            expected_profile = " (1 · FPS Competitive)"
+            distance = page.locator("#actuation")
+            expect(distance).to_have_value("1.5")
+            distance.fill("1.2")
+            distance.press("Enter")
+            undo = page.get_by_role("button", name="Undo Actuation on E, 1.2 mm to 1.5 mm" + expected_profile)
+            expect(undo).to_be_enabled()
+
+            picker.select_option("2-2")
+            undo.tap()
+            feedback = page.locator("#historyFeedback")
+            expect(feedback).to_be_in_viewport(ratio=1)
+            expect(feedback).to_contain_text("Actuation on E, 1.2 mm to 1.5 mm")
+            expect(page.locator("#message")).to_have_text(feedback.inner_text())
+            redo = page.get_by_role("button", name="Redo Actuation on E, 1.5 mm to 1.2 mm" + expected_profile)
+
+            picker.select_option("2-3")
+            expect(distance).to_have_value("1.5")
+            redo.tap()
+            expect(feedback).to_be_in_viewport(ratio=1)
+            expect(feedback).to_contain_text("Actuation on E, 1.5 mm to 1.2 mm")
+            expect(distance).to_have_value("1.2")
+
     def test_browser_without_usb_can_try_demo(self):
         server = self._start_server()
         with sync_playwright() as pw:

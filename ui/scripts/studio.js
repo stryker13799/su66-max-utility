@@ -191,8 +191,96 @@ const physical = (entry = key) =>
     ? { 4: "Left space", 6: "Center space", 8: "Right space" }[entry[1]] || "Space"
     : label(entry[2]);
 const options = (entries) => entries.map(([v, n]) => new Option(n, v));
-function notice(text) {
+function historyKeyNames(positions) {
+  const keys = [...new Set(positions)];
+  if (keys.length > 4) return keys.length + " keys";
+  return keys.map((pos) => {
+    const entry = board.keys.find((key) => posId(key) === pos);
+    return entry ? physical(entry) : "key " + pos;
+  }).join(", ");
+}
+function historyDescription(entry, backward) {
+  const { edits, action } = entry;
+  const profile = " (" + profileLabel(entry.slot) + ")";
+  const lightZone = (zone) => +zone === 0 ? "backlight" : "side strip";
+  if (!edits) {
+    if (action === "profile_import") return "Profile import" + profile;
+    if (action === "hw_light_clear") return "Clearing " + lightZone(entry.area) + " custom colors" + profile;
+    if (action === "advanced_save") {
+      const positions = Object.keys(entry.after.advanced || {}).filter(
+        (pos) => entry.before.advanced?.[pos] !== entry.after.advanced[pos],
+      );
+      return "Advanced binding" + (positions.length ? " on " + historyKeyNames(positions) : "") + profile;
+    }
+    return "Profile edit" + profile;
+  }
+
+  const paths = edits.map((edit) => edit.path);
+  const [kind, index, part] = paths[0];
+  const changeDetail = (pick, format) => {
+    const values = edits.map((edit) => [pick(edit.before), pick(edit.after)]);
+    const [before, after] = values[0];
+    if (values.some(([start, end]) => start !== before || end !== after)) return "";
+    return ", " + (backward ? [after, before] : [before, after]).map(format).join(" to ");
+  };
+  const scoped = (positions) => " on " + historyKeyNames(positions);
+  if (paths.some(([root]) => root !== kind)) {
+    const positions = paths.flatMap(([root, key, tail, pos]) => {
+      if (root === "keys" || root === "switches") return [key];
+      if (root === "layers") return [tail];
+      return root === "lighting" && key === "0" && tail === "custom" ? [pos] : [];
+    });
+    return "Grouped profile edit" + (positions.length ? " including " + historyKeyNames(positions) : "") + profile;
+  }
+  if (kind === "layers") {
+    const bank = edits[0].system === 1 ? "macOS" : "Windows";
+    const name = ["Base", "Fn 1", "Fn 2", "Fn 3"][index];
+    return "Remap" + scoped(paths.map((path) => path[2])) + " in " + bank + " " + name +
+      changeDetail((code) => code, label) + profile;
+  }
+  if (kind === "keys") {
+    const names = ["Trigger mode", "Actuation", "Reset depth", "First actuation", "Re-press distance",
+      "Release distance", "Top dead zone", "Bottom dead zone"];
+    const fields = names.map((_, field) => field).filter((field) => {
+      if (field === 2 && edits.every(({ before, after }) => before[1] === before[2] && after[1] === after[2])) return false;
+      return edits.some(({ before, after }) => before[field] !== after[field]);
+    });
+    const linkedRT = fields.length === 2 && fields[0] === 4 && fields[1] === 5 &&
+      edits.every(({ before, after }) => before[4] === before[5] && after[4] === after[5]);
+    const field = fields[0];
+    const single = fields.length === 1 || linkedRT;
+    const detail = single ? changeDetail((record) => record[field], field === 0
+      ? (mode) => ["Fixed", "Continuous", "Interval"][mode]
+      : (depth) => depth / 1000 + " mm") : "";
+    return (linkedRT ? "Rapid Trigger distance" : single ? names[field] : "Tuning") +
+      scoped(paths.map((path) => path[1])) + detail + profile;
+  }
+  if (kind === "switches") return "Switch preset" + scoped(paths.map((path) => path[1])) + profile;
+  if (kind === "macros") return "Macro slot " + (index + 1) + profile;
+  if (kind === "name") return "Profile name" + changeDetail((name) => name || "Unnamed", String) + profile;
+  if (kind === "lighting") {
+    if (paths.some(([, zone, field]) => zone !== index || field !== part)) return "Lighting settings" + profile;
+    if (part === "custom" && index === "0") {
+      return "Key color" + scoped(paths.map((path) => path[3])) + profile;
+    }
+    if (part === "base" && edits.every(({ before, after }) =>
+      before.every((value, index) => index === 2 || value === after[index]))) {
+      return "Brightness on " + lightZone(index) + changeDetail((values) => values[2], (value) => value + "%") + profile;
+    }
+    return (part === "palette" ? "Palette on " : "Lighting on ") + lightZone(index) + profile;
+  }
+  return "Profile edit" + profile;
+}
+let historyFeedbackTimer;
+function notice(text, historyFeedback = false) {
   $("message").textContent = text;
+  clearTimeout(historyFeedbackTimer);
+  const feedback = $("historyFeedback");
+  feedback.hidden = !historyFeedback;
+  if (historyFeedback) {
+    feedback.textContent = text;
+    historyFeedbackTimer = setTimeout(() => { feedback.hidden = true; }, 6000);
+  }
 }
 let saveTimer,
   saving = false,
@@ -278,11 +366,17 @@ function syncControls() {
   for (const id of ["selectAll", "selectWasd", "selectMods", "selectArrows", "invertSelection", "clearSelection"])
     if ($(id)) $(id).disabled = busy || !board || !bulkTab();
   if ($("reload")) $("reload").disabled = busy || !board;
-  for (const [id, items] of [
-    ["undo", undoLog],
-    ["redo", redoLog],
+  for (const [id, items, verb] of [
+    ["undo", undoLog, "Undo"],
+    ["redo", redoLog, "Redo"],
   ]) {
-    $(id).disabled = busy || !board || changed() || items.at(-1)?.slot !== board.profile;
+    const button = $(id);
+    const entry = items.at(-1);
+    const available = board && entry?.slot === board.profile;
+    button.disabled = busy || changed() || !available;
+    const description = available ? verb + " " + historyDescription(entry, id === "undo") : verb + " profile edit";
+    button.title = description;
+    button.setAttribute("aria-label", description);
   }
 }
 let autoTrackKey = readPreference("autoTrack", ["on", "off"]) === "on",
@@ -535,7 +629,7 @@ async function api(action, more = {}) {
     action,
   );
   if (busy && recordingHistory && profileEdits.has(action) && !pendingHistory) {
-    pendingHistory = await api("profile_export");
+    pendingHistory = { before: await api("profile_export"), action, area: more.area ?? area };
   }
   const data = {
     session: board?.session,
@@ -607,6 +701,7 @@ async function job(task) {
   const focusTab = tab;
   const refocus = focused?.closest("#keyboard, #fields, #mapTools, #remapLayers, #quickHardware");
   const navTarget = focused?.closest("nav [data-tab]");
+  const historyButton = focused?.matches("#undo, #redo");
   busy = true;
   editDeltas = [];
   let finish;
@@ -621,12 +716,12 @@ async function job(task) {
     notice(e.message);
   } finally {
     if (pendingHistory && board) {
-      const before = pendingHistory;
+      const { before, action, area } = pendingHistory;
       pendingHistory = null;
       try {
         const after = await api("profile_export");
         if (after.sourceSlot === before.sourceSlot && JSON.stringify(before) !== JSON.stringify(after)) {
-          pushHistory({ slot: before.sourceSlot, before, after });
+          pushHistory({ slot: before.sourceSlot, before, after, action, area });
         }
       } catch (e) {
         notice(e.message);
@@ -635,9 +730,10 @@ async function job(task) {
     editDeltas = [];
     busy = false;
     syncControls();
-    if (((refocus && tab === focusTab) || navTarget?.dataset.tab === tab) && document.activeElement === document.body) {
+    if (((refocus && tab === focusTab) || navTarget?.dataset.tab === tab || historyButton) && document.activeElement === document.body) {
       const control = focused.isConnected ? focused : focused.id ? $(focused.id) : null;
-      control?.focus({ preventScroll: true });
+      const next = historyButton && control?.disabled ? $(control.id === "undo" ? "redo" : "undo") : control;
+      next?.focus({ preventScroll: true });
     }
     finish();
     activeJob = null;
@@ -2717,7 +2813,8 @@ async function replay(from, to, backward) {
     showShortcuts();
     for (const option of $("profile").options) option.textContent = profileLabel(+option.value);
     await read();
-    notice(backward ? "Profile edit undone and verified" : "Profile edit restored and verified");
+    const resultText = backward ? "Profile edit undone and verified" : "Profile edit restored and verified";
+    notice(resultText + ". " + historyDescription(entry, backward), true);
   } finally {
     recordingHistory = true;
   }

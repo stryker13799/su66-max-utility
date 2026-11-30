@@ -99,6 +99,12 @@ kbd,#profileShortcuts dd { padding: 3px 7px; border: 1px solid #484c4f; border-b
 #saveStatus[data-state="error"] { color: #ffb1ab; }
 #saveStatus[data-state="error"]::before { background: #ff8b82; }
 #undo,#redo { font: 21px/1 "Segoe UI Symbol",sans-serif; }
+#historyFeedback {
+  position: fixed; inset: auto 12px 12px auto; max-width: min(34rem,calc(100% - 24px));
+  padding: 10px 14px; border: 1px solid var(--selected-line); border-radius: 8px;
+  color: var(--ink); background: var(--panel); box-shadow: 0 6px 24px #0008;
+  font-size: 13px; overflow-wrap: anywhere; pointer-events: none;
+}
 #apply { padding: 10px 15px; background: var(--accent); color: #28220e; font-size: 14px; font-weight: 600; white-space: nowrap; }
 #apply:hover:not(:disabled) { background: var(--accent-hover); }
 #apply:disabled { background: var(--raised); color: var(--muted); opacity: .8; }
