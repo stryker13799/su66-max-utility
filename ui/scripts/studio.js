@@ -321,6 +321,7 @@ $("trySwitch").onclick = () => {
   demoPress.closest(".meter").scrollIntoView({block: "center"});
 };
 function resetGraph() {
+  strokeComparison.reset();
   releaseDemoPress();
   demoPress.hidden = $("demoPressHint").hidden = $("trySwitch").hidden = true;
   travelSettings = null;
@@ -346,6 +347,7 @@ function parseTravelRecord(raw, entry = key) {
 }
 function readTravelSettings(raw) {
   travelSettings = parseTravelRecord(raw, key);
+  if (tuningViews.has(tab) && selection.size && travelSettings.max >= board.minimum) $("strokeCompare").hidden = false;
   if (window.su66Demo?.active && travelSettings.max > 0) {
     releaseDemoPress();
     demoPress.max = travelSettings.max / 1000;
@@ -374,6 +376,7 @@ function reportTravel(depth, pressed, trackedPos = posId(key)) {
           label: physical(entry),
         };
   if (!base?.max) return;
+  if (isSelected && $("strokeCompare").open) strokeComparison.sample(depth, performance.now());
   const edits = selection.has(trackedPos) ? draft : {};
   const activeMode = edits.mode ?? base.mode;
   const field = activeMode === 0 ? "actuation" : "first";
@@ -1174,6 +1177,7 @@ function renderLayerReference() {
   filterLayerAssignments();
 }
 async function read({ reuseMap = false } = {}) {
+  strokeComparison.reset();
   cancelRemapListen?.();
   if (tab !== "tester") testerState.active.clear();
   clearTimeout(saveTimer);
@@ -1528,6 +1532,14 @@ function buildTuningGuide(parent) {
   details.append(grid);
   parent.append(details);
 }
+function presetSettings(preset, min, max) {
+  const depth = value => Math.min(max, Math.max(min, value));
+  const dead = value => Math.min(Math.floor((max - 1) / 2), Math.max(0, value));
+  const settings = {mode:preset.mode, top:dead(preset.top), bottom:dead(preset.bottom)};
+  if (preset.mode === 0) settings.actuation = depth(preset.actuation);
+  else Object.assign(settings, {first:depth(preset.first), press:depth(preset.press), release:depth(preset.release)});
+  return settings;
+}
 function renderTuningPresets(parent, min, max, initialMode) {
   const wrap = document.createElement("div");
   wrap.className = "preset-bar";
@@ -1540,18 +1552,10 @@ function renderTuningPresets(parent, min, max, initialMode) {
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", "Quick tuning presets");
   group.setAttribute("aria-describedby", labelEl.id);
-  const clampDepth = (v) => Math.min(max, Math.max(min, v));
-  const clampDead = (v) => Math.min(Math.floor((max - 1) / 2), Math.max(0, v));
   const saved = {mode: initialMode, actuation: mixedValue(5), first: mixedValue(9), press: mixedValue(11),
     release: mixedValue(13), top: mixedValue(15), bottom: mixedValue(17)};
   for (const preset of tuningPresets) {
-    const settings = {mode: preset.mode, top: clampDead(preset.top), bottom: clampDead(preset.bottom)};
-    if (preset.mode === 0) settings.actuation = clampDepth(preset.actuation);
-    else {
-      settings.first = clampDepth(preset.first);
-      settings.press = clampDepth(preset.press);
-      settings.release = clampDepth(preset.release);
-    }
+    const settings = presetSettings(preset, min, max);
     const btn = document.createElement("button");
     btn.type = "button";
     btn.id = "preset-" + preset.id;
@@ -1585,6 +1589,13 @@ function renderTuningPresets(parent, min, max, initialMode) {
     group.append(btn);
   }
   wrap.append(labelEl, group);
+  const compare = hwButton(wrap, "Compare before applying", () => {
+    const panel = $("strokeCompare");
+    panel.open = true;
+    panel.querySelector("summary").focus({preventScroll:true});
+    panel.scrollIntoView({block:"center"});
+  });
+  compare.className = "compare-presets";
   parent.append(wrap);
 }
 let listeningRemapKey = false;
@@ -2309,7 +2320,7 @@ async function tick() {
     const travel = Boolean(travelSettings?.max) && visible(document.querySelector(".meter"));
     const keysVisible = visible($("keyboard"));
     const tester = tab === "tester" && (keysVisible || travel || visible($("pressedKeys")));
-    const wantsTuningScan = autoTrackKey && tuningViews.has(tab) && (keysVisible || travel);
+    const wantsTuningScan = autoTrackKey && !strokeComparison.capturing && tuningViews.has(tab) && (keysVisible || travel);
     const scanDue = tester || wantsTuningScan;
     const wantsRGB = !rgbPaused && (tab === "lighting" || (tuningViews.has(tab) && mapControl.value === "rgb"));
     const zone = !wantsRGB ? null : visible($("hwStrip")) ? 1 : keysVisible ? 0 : null;
@@ -2372,7 +2383,7 @@ async function tick() {
       } else if (liveTrackedPos && now > liveTrackHoldUntil) {
         liveTrackedPos = null;
       }
-      const tracked = autoTrackKey && document.activeElement !== demoPress && liveTrackedPos && scan[liveTrackedPos] ? liveTrackedPos : posId(key);
+      const tracked = autoTrackKey && !strokeComparison.capturing && document.activeElement !== demoPress && liveTrackedPos && scan[liveTrackedPos] ? liveTrackedPos : posId(key);
       if (scan[tracked]) reportTravel(scan[tracked][0], scan[tracked][1], tracked);
       else if (depth !== null) reportTravel(depth, null, posId(key));
 

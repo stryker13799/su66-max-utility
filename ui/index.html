@@ -272,6 +272,17 @@ SOFTWARE.
           <div class="motion-readout"><div class="reading"><strong id="travel">--</strong><span>mm</span></div><div class="motion-reference"><span id="motionThreshold"></span><span id="motionRt"></span><span id="motionRange"></span></div></div>
           <canvas id="graph" aria-label="Measured travel of the tracked key over the last four seconds"></canvas>
           <div class="graphfoot"><span>Last 4 seconds</span></div>
+          <details id="strokeCompare" hidden>
+            <summary>Compare first actuation</summary>
+            <p id="strokeStatus" role="status" tabindex="-1"></p>
+            <div id="strokeResults" hidden>
+              <canvas id="strokePlot" role="img" aria-label="Recorded depth and the two preset actuation points"></canvas>
+              <div class="stroke-choice"><label for="strokeA">A</label><select id="strokeA" aria-label="First comparison preset"></select><output for="strokeA" id="strokeResultA"></output></div>
+              <div class="stroke-choice"><label for="strokeB">B</label><select id="strokeB" aria-label="Second comparison preset"></select><output for="strokeB" id="strokeResultB"></output></div>
+              <p class="stroke-caption">Each dot marks the first sample that reached that preset’s actuation depth.</p>
+            </div>
+            <button type="button" id="strokeAgain" hidden>Record another press</button>
+          </details>
         </section>
       </div>
     </main>
@@ -311,6 +322,7 @@ SOFTWARE.
   <script src="demo.js"></script>
   <script src="motion.js"></script>
   <script src="studio.js"></script>
+  <script src="compare.js"></script>
   <script src="hardware.js"></script>
   <script src="updates.js"></script>
   <script src="shell.js"></script>

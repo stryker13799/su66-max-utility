@@ -363,6 +363,6 @@
     setText("graphKey", label);
     setText("signal", "Awaiting sample");
   }
-  window.travelMotion = { reset, sample, select };
+  window.travelMotion = { reset, sample, select, maxSampleGap };
   reset();
 })();
