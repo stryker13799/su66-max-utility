@@ -179,40 +179,34 @@ window.su66Demo = (() => {
       const mode = raw[4];
       const act = getU16(raw, 5), first = getU16(raw, 9), press = getU16(raw, 11), rel = getU16(raw, 13);
       const top = getU16(raw, 15);
+      const bottomEdge = max - getU16(raw, 17);
       const phys = keyPhys.get(id);
       const down = heldCodes.has(code);
       if (simulatedPress?.id === id) phys.depth = Math.min(max, simulatedPress.depth);
       else phys.depth = down ? Math.min(max, phys.depth + step) : Math.max(0, phys.depth - step);
-      if (mode === 0) {
+      const sensed = Math.min(phys.depth, bottomEdge);
+      if (phys.depth <= top || (mode === 2 && phys.depth < first && phys.depth < bottomEdge)) {
         phys.rtActive = false;
         phys.anchor = 0;
-        phys.pressed = phys.depth >= act;
-      } else {
-        if (!phys.rtActive) {
-          if (phys.depth >= first) {
-            phys.rtActive = true;
-            phys.pressed = true;
-            phys.anchor = phys.depth;
-          } else {
-            phys.pressed = false;
-            phys.anchor = 0;
-          }
-        } else if (phys.depth <= top || (mode === 2 && phys.depth < first)) {
-          phys.rtActive = false;
+        phys.pressed = false;
+      } else if (mode === 0) {
+        phys.rtActive = false;
+        phys.anchor = 0;
+        phys.pressed = phys.depth >= act || (phys.pressed && phys.depth >= bottomEdge);
+      } else if (!phys.rtActive) {
+        phys.rtActive = phys.pressed = phys.depth >= first;
+        phys.anchor = sensed;
+      } else if (phys.pressed) {
+        phys.anchor = Math.max(phys.anchor, sensed);
+        if (phys.anchor - sensed >= rel) {
           phys.pressed = false;
-          phys.anchor = 0;
-        } else if (phys.pressed) {
-          if (phys.depth > phys.anchor) phys.anchor = phys.depth;
-          else if (phys.anchor - phys.depth >= rel) {
-            phys.pressed = false;
-            phys.anchor = phys.depth;
-          }
-        } else {
-          if (phys.depth < phys.anchor) phys.anchor = phys.depth;
-          else if (phys.depth - phys.anchor >= press) {
-            phys.pressed = true;
-            phys.anchor = phys.depth;
-          }
+          phys.anchor = sensed;
+        }
+      } else {
+        phys.anchor = Math.min(phys.anchor, sensed);
+        if (sensed - phys.anchor >= press) {
+          phys.pressed = true;
+          phys.anchor = sensed;
         }
       }
       if (state.calibrating && phys.depth >= max - 200) state.calStatus[id] = 2;
