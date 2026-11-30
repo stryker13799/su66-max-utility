@@ -134,7 +134,21 @@ body:is([data-view=rt],[data-view=tuning],[data-view=tester]) .panels > .panel {
 body[data-view=quick] #motionSwitch { display: block; height: 106px; }
 #quickHardware output { min-width: 0; color: var(--ink); }
 .preset-bar { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-.quick-tuning .preset-bar { grid-column: 1 / -1; margin: 0; padding: 14px 20px 16px; border-top: 1px solid var(--line); }
+.quick-tuning .preset-bar { grid-column: 1 / -1; margin: 0; padding: 14px 20px 16px; border-top: 0; border-bottom: 1px solid var(--line); }
+.preset-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.preset-head h2 { margin: 0; }
+#fields .compare-presets { color: var(--accent); border: 1px solid var(--selected-line); }
+@media (max-width: 760px) {
+  body[data-view=quick] .panels { display: flex; flex-direction: column; }
+  body[data-view=quick] .panels > * { width: 100%; }
+  body[data-view=quick] .panels .meter { order: 0; }
+  #quickHardware { order: 1; }
+}
+@media (max-width: 650px) {
+  #fields .compare-presets { min-height: 44px; }
+  .quick-tuning .preset-bar { padding: 12px; }
+  .preset-bar .preset-buttons { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
 .preset-label { display: block; margin-bottom: 8px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .preset-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 7px; }
 #fields .preset-chip {

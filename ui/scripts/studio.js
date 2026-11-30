@@ -113,7 +113,7 @@ const extras = {
 Object.entries(extras).forEach(([n, s]) => names.set(+n, s));
 for (let i = 0; i < 10; i++) names.set(89 + i, "Numpad " + ((i + 1) % 10));
 const titles = {
-  quick: "Key tuning",
+  quick: "Quick Settings",
   tuning: "Actuation Point",
   rt: "Rapid Trigger",
   remap: "Remap",
@@ -951,7 +951,7 @@ function renderInterface() {
   hwNode("p", box, "Saved in this browser on this computer.", "hint");
   for (const [key, label, choices] of [
     ["startup", "Open the utility on", ["quick","profiles","lighting","tuning","rt"].map(id => [id, titles[id]])],
-    ["quickMap", "Default map in Key tuning", [...mapControl].map(input => [input.value, input.parentElement.textContent.trim()])],
+    ["quickMap", "Default Quick Settings map", [...mapControl].map(input => [input.value, input.parentElement.textContent.trim()])],
   ]) {
     const control = hwSelect(box, label, key, choices, readPreference(key, choices.map(([id]) => id)));
     control.onchange = () => {

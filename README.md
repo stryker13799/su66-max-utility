@@ -5,7 +5,7 @@ Set the actuation depth of a single key, tune Rapid Trigger, or change an onboar
 
 **[Open the live configurator](https://su66-max-utility.vercel.app/)** · [Verified hardware and feature coverage](docs/Feature%20coverage.md)
 
-![Key tuning in the SU66 Max demo, with W selected and its presets below the keyboard](docs/images/quick-settings.png)
+![Quick Settings in the SU66 Max demo, with W selected and its presets below the keyboard](docs/images/quick-settings.png)
 
 ## Why I built it
 
@@ -21,7 +21,7 @@ This is an independent project for that board.
 
 1. Plug the **SU66 Max** into a USB data port and open the live configurator in a current desktop Chrome or Edge browser.
 2. Click **Choose keyboard**, select **SU66 Max** in the browser prompt, then click **Connect**.
-3. Pick an onboard profile in the top bar, open **Key tuning**, and click a key on the map.
+3. Pick an onboard profile in the top bar, open **Quick Settings**, and click a key on the map.
 4. Under **First actuation**, enter the distance you want and press Enter, or move the slider and release it.
    **Saved to keyboard** confirms the edit.
 
@@ -39,7 +39,7 @@ Close the preview and choose a preset in the editor to save it to the selected k
 ## On the keyboard
 
 **Actuation and Rapid Trigger.**
-To tune your movement keys together, click **WASD** below the map in Key tuning.
+To tune your movement keys together, click **WASD** below the map in Quick Settings.
 The **Applies to** label shows which keys you’re editing.
 If their actuation distances differ, the field shows **Mixed** and the current range.
 Entering a distance applies it to every selected key.
@@ -62,7 +62,7 @@ The dialog shows which existing assignment will move before you save.
 ![Profile shortcut dialog showing slot 1, Fn 1 and G on the connected keyboard](docs/images/profile-shortcut.png)
 
 **RGB.**
-Key tuning reads the live LED frame from the board.
+Quick Settings reads the live LED frame from the board.
 Switching profiles restores that slot’s effects, brightness and palettes for both the key backlight and the underglow.
 On firmware `0.1.3.0`, colors painted onto individual keys or strip LEDs are shared across profiles.
 

@@ -29,7 +29,6 @@ for folder, pattern, mime in (
     ("scripts", "*.js", "text/javascript"),
     ("vendor", "*.js", "text/javascript"),
     ("assets", "*.webp", "image/webp"),
-    ("assets", "*.woff2", "font/woff2"),
 ):
     for path in (UI / folder).glob(pattern):
         ASSETS["/" + path.name] = (path, mime)

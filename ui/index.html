@@ -3,14 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#132531">
+  <meta name="theme-color" content="#191a1b">
   <title>SU66 Max Configurator</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23191a1b'/%3E%3Crect x='4' y='9' width='32' height='22' rx='3' fill='none' stroke='%23f1f2f4' stroke-width='2.5'/%3E%3Ctext x='20' y='26' text-anchor='middle' font-family='Arial' font-size='18' font-weight='bold' font-style='italic' fill='%23ffd457'%3ES%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="studio.css">
   <link rel="stylesheet" href="motion.css">
   <link rel="stylesheet" href="editor.css">
   <link rel="stylesheet" href="profile.css">
-  <link rel="stylesheet" href="workbench.css">
 </head>
 <body data-view="quick" data-connection="connecting">
   <!-- Tabler Icons
@@ -105,7 +104,7 @@ SOFTWARE.
       <nav aria-label="Keyboard configuration">
         <div class="nav-group">
           <h2>Overview</h2>
-          <button type="button" data-tab="quick" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-adjustments"></use></svg><span>Key tuning</span></button>
+          <button type="button" data-tab="quick" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-adjustments"></use></svg><span>Quick Settings</span></button>
           <button type="button" data-tab="profiles" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-grid-add"></use></svg><span>My Profiles</span></button>
         </div>
         <div class="nav-group">
@@ -167,6 +166,10 @@ SOFTWARE.
         <span id="historyFeedback" aria-hidden="true" hidden></span>
       </header>
 
+      <aside id="demoBanner" aria-label="Demo mode notice" hidden>
+        <div><strong>Demo keyboard</strong><span>Changes reset when you leave.</span><button id="trySwitch" type="button" hidden>Try the switch</button></div>
+        <button id="exitDemo" type="button">Leave demo</button>
+      </aside>
       <aside id="saveRecovery" aria-label="Save recovery notice" hidden>
         <div role="status"><strong>Last edit unverified</strong><div id="saveRecoveryText"></div><div id="recoveryHint"></div></div>
         <div class="recovery-actions">
@@ -193,18 +196,11 @@ SOFTWARE.
           </div>
           <figure class="connect-device">
             <img src="su66-max.webp" width="1096" height="616" fetchpriority="high" alt="Black split-spacebar SU66 Max on a desk">
-            <figcaption><span>Everglide SU66 Max</span><span>Split spacebar layout</span></figcaption>
+            <figcaption>Everglide SU66 Max</figcaption>
           </figure>
         </div>
       </section>
-      <div class="section-top">
-        <h1 id="panelTitle" tabindex="-1">Key tuning</h1>
-        <aside id="demoBanner" aria-label="Demo mode notice" hidden>
-          <div><strong>Demo keyboard</strong><span>Edits reset on exit.</span></div>
-          <button id="trySwitch" type="button" hidden>Try the switch</button>
-          <button id="exitDemo" type="button">Leave demo</button>
-        </aside>
-      </div>
+      <div class="section-top"><h1 id="panelTitle" tabindex="-1">Quick Settings</h1></div>
       <section id="stage" aria-label="Physical keyboard layout">
         <div id="remapLayers" role="group" aria-label="Remap layer" hidden>
           <span id="remapBank">Keymap</span>
