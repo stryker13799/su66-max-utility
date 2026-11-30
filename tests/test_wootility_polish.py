@@ -340,7 +340,9 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             page.get_by_role("button", name="Use factory assignment · Pass through").click()
             expect(title).to_have_text("Fn 1 assignments (3)")
             expect(page.locator("#layerMatches")).to_have_text("0 matches")
-            page.get_by_role("button", name="Undo last profile edit").click()
+            page.get_by_role(
+                "button", name="Undo Remap on G in Windows Fn 1, Pass through to Activate profile 1 (1 · FPS Competitive)"
+            ).click()
             expect(title).to_have_text("Fn 1 assignments (4)")
             expect(page.locator("#layerMatches")).to_have_text("1 match")
             layers.get_by_role("button", name="Fn 2", exact=True).click()
