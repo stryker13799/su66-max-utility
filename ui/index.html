@@ -231,6 +231,7 @@ SOFTWARE.
         </details>
         <div id="mapTools" class="map-tools" hidden>
           <span id="mapScale">Keys show <strong>actuation</strong> (mm)<span id="mapPreview" hidden> · Preview</span><span id="rtOffCount"></span></span>
+          <small id="registeredKeys"></small>
           <small id="rgbCaption"></small>
           <button type="button" id="pauseRgb" title="Pause or resume the on-screen backlight preview">Pause preview</button>
         </div>
@@ -278,7 +279,7 @@ SOFTWARE.
         <section class="panel meter" aria-labelledby="travelTitle">
           <div class="panelhead"><h2 id="travelTitle">Key travel</h2><span class="signal" id="signal">Idle</span></div>
           <div class="motion-controls">
-            <button type="button" id="autoTrackKey" class="track-toggle" aria-pressed="true" title="Automatically track whichever key you press on the keyboard">Auto-track any key</button>
+            <button type="button" id="autoTrackKey" class="track-toggle" aria-pressed="true" title="Follow pressed keys on the travel graph. Turn off to track only the selected key.">Auto-track any key</button>
             <button type="button" id="selectTrackedKey" class="track-select" hidden>Select key</button>
           </div>
           <div class="motion-stage">

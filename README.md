@@ -66,6 +66,9 @@ Close the preview and choose a preset in the editor to save it to the selected k
 **Reading the keyboard.**
 In Quick Settings, the number under each key is its actuation depth in millimeters.
 The front edge shows its RGB color.
+The yellow outline marks the keys you’re editing.
+As you press a key, the fill rises with its travel.
+The key turns mint when the keyboard registers the press and goes dark again on release, even if it’s still partway down.
 The table groups keys by actuation, re-press, release and trigger mode.
 In the demo, look for the dots on W, A, S and D.
 Their row shows that they actuate at 0.4 mm, release when you lift 0.15 mm and trigger again when you press down 0.15 mm.

@@ -247,6 +247,36 @@ class NavigationTests(unittest.TestCase):
                         expect(line).to_contain_text("Actuation")
                         self.assertTrue(line.evaluate("el => el.scrollWidth <= el.clientWidth"))
 
+    def test_overview_shows_rapid_trigger_contact_independently_of_travel_and_rgb(self):
+        for width in (1280, 390):
+            with self.subTest(width=width):
+                page = self.demo(width, 900)
+                page.get_by_role("button", name="Pause RGB preview").click()
+                w = page.locator('.key[data-legend="W"]')
+                status = page.locator("#registeredKeys")
+                position = w.bounding_box()
+                # Release and re-trigger without coming back above the 0.4 mm actuation point.
+                for depth, registered in ((0.29, False), (0.41, True), (2, True), (1.77, False), (1.99, True)):
+                    page.locator("#demoPress").fill(str(depth))
+                    page.evaluate("scrollTo(0, 0)")
+                    expect(page.locator("#travel")).to_have_text(f"{depth:.3f}")
+                    expect(w).to_have_class(re.compile(r"\blive-active\b"))
+                    if registered:
+                        expect(status).to_have_text("Registered · W")
+                        expect(page.locator(".live-pressed")).to_have_count(1)
+                        expect(page.locator("#rgbCaption")).to_be_hidden()
+                    else:
+                        expect(status).to_be_hidden()
+                        expect(page.locator(".live-pressed")).to_have_count(0)
+                        expect(page.locator("#rgbCaption")).to_be_visible()
+                    self.assertEqual(w.bounding_box(), position)
+                page.locator("#demoPress").fill("0")
+                page.evaluate("scrollTo(0, 0)")
+                expect(page.locator(".live-active, .live-pressed")).to_have_count(0)
+                expect(page.locator("#rgbCaption")).to_contain_text("Preview paused")
+                expect(w).to_have_attribute("aria-pressed", "true")
+                expect(page.locator("#undo")).to_be_disabled()
+
     def test_overview_groups_keys_without_changing_them(self):
         page = self.demo()
         rows = page.locator("#tuningGroups tr")

@@ -585,7 +585,7 @@ class ProfileSessionTests(unittest.TestCase):
         def key_rgb():
             return page.locator('.key[data-pos="2-2"]').evaluate("key=>key.style.getPropertyValue('--key-rgb')")
         pixels = page.locator("#hwStrip i")
-        expect(page.locator("#pauseRgb")).to_have_text("Pause preview")
+        expect(page.locator("#pauseRgb")).to_have_text("Pause RGB preview")
         self.assertEqual(key_rgb(),key_colors[0])
         page.locator('[data-tab="lighting"]').click()
         page.locator("#area").select_option("1")

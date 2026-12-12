@@ -1,4 +1,4 @@
-"""Check the Input Tester's scan state while its independent travel stream stays live."""
+"""Check stale key scans while the independent travel stream stays live."""
 
 import threading
 import unittest
@@ -38,6 +38,13 @@ class TesterScanTests(unittest.TestCase):
                            snapshot={"2-2":record,"2-3":record})
             page.route("**/api", device)
             page.goto("http://" + server.host)
+            expect(page.locator("#registeredKeys")).to_have_text("Registered · W")
+            scan = None
+            expect(page.locator("#registeredKeys")).to_be_hidden(timeout=2000)
+            expect(page.locator(".key.live-pressed, .key.live-active")).to_have_count(0)
+            expect(page.locator("#rgbCaption")).to_be_visible()
+            scan = {"2-2": [1500, True], "2-3": [12, False]}
+            expect(page.locator("#registeredKeys")).to_have_text("Registered · W")
             page.locator('[data-tab="tester"]').click()
             status = page.locator("#pressedKeys")
             w = page.locator('.key[data-pos="2-2"]')

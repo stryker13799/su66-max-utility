@@ -93,7 +93,6 @@ class WootilityPolishBrowserTests(unittest.TestCase):
         saves = []
         switch_writes = []
         switch_preset = {"2-2": "4031de0da848"}
-        scan_requests = []
         undo_exports = []
 
         def device(route):
@@ -122,7 +121,6 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             elif action == "read":
                 result = records[f"{data['row']}-{data['col']}"]
             elif action == "telemetry":
-                scan_requests.append((data["target"], bool(data.get("scan"))))
                 pos = f"{data['row']}-{data['col']}"
                 result = {
                     "depth": scan_state[pos][0],
@@ -185,14 +183,21 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             page.route("**/api", device)
             page.goto("http://" + server.host)
 
-            # Live all-key tracking on Quick Settings without selecting E first + computed styles
+            # The board can report different contact states at exactly the same travel.
             expect(page.locator("#graphKey")).to_have_text("W")
-            scan_state["2-3"] = [1900, True]
             e_cap = page.locator('.key[data-pos="2-3"]')
+            scan_state["2-3"] = [1900, False]
+            expect(e_cap).to_have_class(re.compile(r"\blive-active\b"))
+            expect(page.locator("#registeredKeys")).to_be_hidden()
+            face = "el => [getComputedStyle(el).backgroundImage, getComputedStyle(el).color]"
+            resting_face, resting_ink = e_cap.evaluate(face)
+            scan_state["2-3"] = [1900, True]
             expect(e_cap).to_have_class(re.compile(r"\blive-pressed\b"))
-            styles = e_cap.evaluate("el => ({shadow: getComputedStyle(el).boxShadow, bg: getComputedStyle(el).backgroundImage})")
-            self.assertIn("113, 217, 154", styles["shadow"])
-            self.assertIn("linear-gradient", styles["bg"])
+            pressed_face, pressed_ink = e_cap.evaluate(face)
+            self.assertNotEqual(pressed_face, resting_face)
+            self.assertNotEqual(pressed_ink, resting_ink)
+            expect(page.locator("#registeredKeys")).to_have_text("Registered · E")
+            expect(e_cap).to_have_attribute("aria-pressed", "false")
             expect(page.locator("#graphKey")).to_have_text("E")
             expect(page.locator("#motionContact")).to_have_text("Actuated")
             expect(page.locator("#selectTrackedKey")).to_be_visible()
@@ -210,16 +215,20 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             self.assertEqual(observed["labels"], ["E"])
             self.assertEqual(observed["contacts"], ["Actuated"])
 
-            # Turning off auto-track keeps accessible label fixed, stops scan on tuning views, and clears prefix
+            # Pinning the graph to W leaves the rest of the keyboard live.
             page.locator("#autoTrackKey").click()
             expect(page.locator("#autoTrackKey")).to_have_attribute("aria-pressed", "false")
             expect(page.locator("#autoTrackKey")).to_have_text("Auto-track any key")
             expect(page.locator("#graphKey")).to_have_text("W")
             expect(page.locator("#selectTrackedKey")).to_be_hidden()
-            scan_requests.clear()
-            page.wait_for_timeout(120)
-            self.assertTrue(all(not scanned for _, scanned in scan_requests), scan_requests)
+            scan_state["3-3"] = [2000, True]
+            expect(page.locator("#registeredKeys")).to_have_text("Registered · E + D")
+            expect(page.locator(".live-pressed")).to_have_count(2)
+            expect(page.locator("#graphKey")).to_have_text("W")
             scan_state["2-3"] = [0, False]
+            scan_state["3-3"] = [0, False]
+            expect(page.locator(".live-pressed")).to_have_count(0)
+            expect(page.locator("#rgbCaption")).to_be_visible()
 
             # Remap "Press key to assign": cancel on click and cancel automatically on tab switch
             page.locator('nav [data-tab="remap"]').click()

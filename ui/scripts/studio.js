@@ -391,6 +391,7 @@ let autoTrackKey = readPreference("autoTrack", ["on", "off"]) === "on",
   liveTrackedPos = null,
   liveTrackHoldUntil = 0,
   lastScanTime = 0,
+  scanTimer = 0,
   cancelRemapListen = null;
 function syncAutoTrackButton() {
   const toggle = $("autoTrackKey");
@@ -399,6 +400,7 @@ function syncAutoTrackButton() {
   toggle.textContent = "Auto-track any key";
 }
 function clearLiveKeyStates() {
+  $("registeredKeys").textContent = "";
   for (const cap of $("keyboard").querySelectorAll(".key")) {
     cap.classList.remove("live-active", "live-pressed");
     cap.style.removeProperty("--live-depth");
@@ -860,6 +862,7 @@ $("keyboard").addEventListener("keydown", (event) => {
   }
 });
 function highlight() {
+  $("registeredKeys").textContent = "";
   document.querySelectorAll(".key").forEach((b) => {
     b.removeAttribute("aria-label");
     const active = selection.has(b.dataset.pos) && (tab !== "lighting" || lightingPaint);
@@ -930,7 +933,8 @@ function updateRgbCaption() {
   const frame = currentRgbFrame();
   const waiting = !frame || performance.now() - frame.time >= 750;
   const pause = $("stripPause") || $("pauseRgb");
-  const action = rgbPaused ? "Resume preview" : waiting ? "Waiting for RGB" : "Pause preview";
+  const preview = tuningViews.has(tab) ? "RGB preview" : "preview";
+  const action = rgbPaused ? "Resume " + preview : waiting ? "Waiting for RGB" : "Pause " + preview;
   if (pause.textContent !== action) pause.textContent = action;
   pause.disabled = !rgbPaused && waiting;
   let text;
@@ -2640,14 +2644,16 @@ function updateTesterStats(scan, now) {
   }
   if (dirty) syncTesterWidgets();
 }
-function checkTesterScanAge(live) {
-  if (!live.isConnected || tab !== "tester") return;
-  const remaining = live.lastScanTime + 750 - performance.now();
+function checkScanAge() {
+  const remaining = lastScanTime + 750 - performance.now();
   if (remaining > 0) {
-    live.scanTimer = setTimeout(checkTesterScanAge, Math.ceil(remaining), live);
+    scanTimer = setTimeout(checkScanAge, Math.ceil(remaining));
     return;
   }
-  live.scanTimer = 0;
+  scanTimer = 0;
+  if (tuningViews.has(tab)) return clearLiveKeyStates();
+  const live = $("pressedKeys");
+  if (tab !== "tester" || !live) return;
   testerState.active.clear();
   for (const cap of $("keyboard").querySelectorAll(".key")) {
     cap.classList.remove("pressed", "live-active", "live-pressed");
@@ -2707,7 +2713,7 @@ async function tick() {
     const travel = !searching && Boolean(travelSettings?.max) && (strokeComparison.capturing || visible(document.querySelector(".meter")));
     const keysVisible = visible($("keyboard"));
     const tester = !searching && tab === "tester" && (keysVisible || travel || visible($("pressedKeys")));
-    const wantsTuningScan = !searching && autoTrackKey && !strokeComparison.capturing && tuningViews.has(tab) && (keysVisible || travel);
+    const wantsTuningScan = !searching && !strokeComparison.capturing && tuningViews.has(tab) && (keysVisible || (autoTrackKey && travel));
     const scanDue = tester || wantsTuningScan;
     const wantsRGB = !rgbPaused && (tab === "lighting" || tuningViews.has(tab));
     const zone = !wantsRGB ? null : visible($("hwStrip")) ? 1 : keysVisible ? 0 : null;
@@ -2726,17 +2732,16 @@ async function tick() {
     });
     if (version !== context || !board || busy || document.hidden) return;
     if (scan) {
-      lastScanTime = start;
       const now = performance.now();
+      lastScanTime = now;
+      if (!scanTimer) scanTimer = setTimeout(checkScanAge, 750);
       let activePos = null,
         activePressed = false,
         activeDepth = 0;
       const down = [];
       for (const cap of $("keyboard").querySelectorAll(".key")) {
         const pos = cap.dataset.pos;
-        const reading = scan[pos];
-        if (!reading) continue;
-        const [keyDepth, keyPressed] = reading;
+        const [keyDepth, keyPressed] = scan[pos] || [0, false];
         const rec = keyMapRecords?.[pos] || snapshots?.[pos];
         const capMax = rec ? u16(bytes(rec), 23) : travelSettings?.max || 3600;
         const pct = keyDepth > 40 ? Math.min(100, (100 * keyDepth) / Math.max(1, capMax)) : 0;
@@ -2747,11 +2752,11 @@ async function tick() {
           cap.style.removeProperty("--live-depth");
           cap.classList.remove("live-active");
         }
+        if (keyPressed) down.push(cap.dataset.legend);
         if (tab === "tester") {
           cap.classList.toggle("pressed", keyPressed);
           const title = cap.dataset.legend + " · " + (keyDepth / 1000).toFixed(3) + " mm";
           if (cap.title !== title) cap.title = title;
-          if (keyPressed) down.push(cap.dataset.legend);
         } else {
           cap.classList.toggle("live-pressed", keyPressed);
         }
@@ -2764,7 +2769,7 @@ async function tick() {
           activeDepth = keyDepth;
         }
       }
-      if (activePos) {
+      if (autoTrackKey && activePos) {
         liveTrackedPos = activePos;
         liveTrackHoldUntil = now + 1800;
       } else if (liveTrackedPos && now > liveTrackHoldUntil) {
@@ -2774,10 +2779,12 @@ async function tick() {
       if (scan[tracked]) reportTravel(scan[tracked][0], scan[tracked][1], tracked);
       else if (depth !== null) reportTravel(depth, null, posId(key));
 
-      const live = $("pressedKeys");
-      if (live) {
-        live.lastScanTime = now;
-        if (!live.scanTimer) live.scanTimer = setTimeout(checkTesterScanAge, 750, live);
+      if (tuningViews.has(tab)) {
+        const registered = $("registeredKeys");
+        const message = down.length > 4 ? down.length + " keys registered" : down.length ? "Registered · " + down.join(" + ") : "";
+        if (registered.textContent !== message) registered.textContent = message;
+      } else if (tab === "tester") {
+        const live = $("pressedKeys");
         const message = down.length ? "Pressed · " + down.join(" + ") : "All keys released";
         if (live.textContent !== message) live.textContent = message;
         updateTesterStats(scan, now);
@@ -3213,7 +3220,6 @@ if ($("autoTrackKey")) {
     if (!autoTrackKey) {
       liveTrackedPos = null;
       liveTrackHoldUntil = 0;
-      clearLiveKeyStates();
       if ($("selectTrackedKey")) $("selectTrackedKey").hidden = true;
       if ($("trackingPrefix")) {
         $("trackingPrefix").textContent = "Tracking ";

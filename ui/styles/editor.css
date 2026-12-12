@@ -33,7 +33,7 @@ body[data-view=remap] .key[data-layer-action]::after {
   max-width: var(--board-width); gap: 4px 12px; margin-bottom: 10px;
   grid-template-rows: minmax(38px,auto);
 }
-#stage :is(#rgbCaption,#mapScale) {
+#stage :is(#rgbCaption,#registeredKeys,#mapScale) {
   grid-column: 2; grid-row: 1; margin: 0; color: var(--muted); font: inherit; font-size: 13px; line-height: 18px;
 }
 #stage #mapScale { grid-column: 1; color: var(--ink); font-size: 14px; }
@@ -44,7 +44,10 @@ body[data-view=remap] .key[data-layer-action]::after {
   #rtOffCount { display: block; font-size: 12px; }
   #rtOffCount:not(:empty)::before { content: none; }
 }
-#stage #rgbCaption { justify-self: end; }
+#stage :is(#rgbCaption,#registeredKeys) { justify-self: end; }
+#stage #registeredKeys { color: #9af1c9; font-weight: 600; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#registeredKeys:empty { display: none; }
+#registeredKeys:not(:empty) + #rgbCaption { visibility: hidden; }
 #stage #pauseRgb { grid-column: -2; grid-row: 1; justify-self: end; min-height: 34px; margin: 0; }
 #stage #pauseRgb:disabled { color: var(--faint); opacity: 1; }
 body[data-view=lighting] #stage .map-tools { display: flex; justify-content: space-between; margin-inline: auto; }
@@ -141,14 +144,8 @@ body[data-view=lighting] #rgbCaption { order: -1; }
 }
 body:is([data-view=quick],[data-view=tuning],[data-view=rt],[data-view=lighting]) #stage #keyboard .key.live-active:not(.pressed) {
   background-image:
-    linear-gradient(to top, rgb(255 212 87 / var(--press-opacity, .42)) var(--live-depth, 0%), transparent var(--live-depth, 0%)),
+    linear-gradient(to top, var(--travel-fill, rgb(255 212 87 / .42)) var(--live-depth, 0%), transparent var(--live-depth, 0%)),
     var(--key-surface);
-}
-#stage .key.live-pressed:not(.pressed) {
-  box-shadow: inset 0 0 0 2px #71d99a;
-}
-#stage .key.selected.live-pressed:not(.pressed) {
-  box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 4px #71d99a;
 }
 #stage .key.needs-calibration { background: #724315; box-shadow: inset 0 -4px #ffb34d; }
 #stage .key.needs-calibration::after { content: "!"; position: absolute; top: 1px; right: 3px; font-size: 12px; color: #ffd596; }
@@ -181,15 +178,22 @@ body[data-view=tester] #stage .key.tested:not(.pressed) {
 .overview-map .key.selected .key-reading { color: var(--accent); font-weight: 550; }
 .overview-map .key.live-active .key-reading { color: white; }
 .overview-map .key.pressed .key-reading { color: inherit; }
-#stage .overview-map .key.selected.live-pressed:not(.pressed) {
-  box-shadow: inset 0 0 0 1px var(--accent), inset 0 0 0 2px #71d99a;
-}
-#stage #keyboard.overview-map { --press-opacity: .2; background: #191b1e; border-color: #404347; }
+#stage #keyboard.overview-map { --travel-fill: rgb(255 212 87 / .27); background: #191b1e; border-color: #404347; }
 #stage #keyboard.overview-map .key {
   --key-face: calc(100% - 4px);
   --key-surface: linear-gradient(to bottom, rgb(59 62 67 / 94%), rgb(36 39 44 / 87%) var(--key-face), rgb(16 19 22 / 4%) var(--key-face));
   padding: 3px 0 4px; border: 0; border-radius: 5px; font-size: 15px; font-weight: 600;
 }
+#stage #keyboard.overview-map .key.live-active {
+  background-size: 100% var(--key-face), auto;
+  background-repeat: no-repeat;
+}
+#stage #keyboard.overview-map .key.live-pressed {
+  --key-surface: linear-gradient(to bottom, #a4f5cf, #8be8bc var(--key-face), transparent var(--key-face));
+  --travel-fill: rgb(0 79 54 / 20%);
+  color: #0c3327; --symbol: currentColor;
+}
+#stage .overview-map .key.live-pressed :is(.key-legend,.key-reading) { color: inherit; }
 #stage .overview-map .mod .key-legend { font-size: min(13px, 1.65cqw); }
 #stage .overview-map .key.selected:not(.pressed,.live-pressed) {
   box-shadow: inset 0 0 0 2px var(--accent);
@@ -579,6 +583,7 @@ body[data-view=lighting][data-lighting-scope=effects] #stageLabel { display: non
   }
   #stage[data-board-size=fit] .overview-map .key[data-different]::after { top: 3px; right: calc(50% - 2px); width: 4px; height: 4px; }
   #stage[data-board-size=fit] .overview-map .key.selected:not(.pressed,.live-pressed) { box-shadow: inset 0 0 0 1px var(--accent); }
+  #stage[data-board-size=fit] .overview-map .key.selected.live-pressed { box-shadow: inset 0 0 0 1px var(--accent), inset 0 0 0 2px #212326; }
   #stage[data-board-size=fit] .key-reading { font-family: Arial,sans-serif; font-size: clamp(9px,2.72cqw,12px); transform: scaleX(.9); }
   #stage[data-board-size=fit] .key-reading.long { transform: scaleX(.71); }
   #stage[data-board-size=fit] #keyboard.overview-map .key-legend { padding: 0; transform: none; }
@@ -588,8 +593,8 @@ body[data-view=lighting][data-lighting-scope=effects] #stageLabel { display: non
   .selection summary { display: list-item; width: fit-content; list-style-position: inside; min-height: 44px; padding: 12px 3px; color: var(--ink); cursor: pointer; font-size: 13px; }
   .selection-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; margin-top: 8px; }
   .selection-actions button { min-height: 44px; font-size: 13px; }
-  body:not([data-view=lighting]) #stage .map-tools { grid-template-columns: minmax(0,1fr) 100px; grid-template-rows: 44px minmax(36px,auto); }
-  #stage #rgbCaption { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
+  body:not([data-view=lighting]) #stage .map-tools { grid-template-columns: minmax(0,1fr) auto; grid-template-rows: 44px minmax(36px,auto); }
+  #stage :is(#rgbCaption,#registeredKeys) { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
   #stage #mapScale { font-size: 13px; }
   #stage #pauseRgb { font-size: 12px; padding-inline: 7px; }
   body:is([data-view=quick],[data-view=rt],[data-view=tuning]) #stage { padding-block: 2px; margin-bottom: 6px; border: 0; }
@@ -631,6 +636,11 @@ body[data-view=lighting][data-lighting-scope=effects] #stageLabel { display: non
     forced-color-adjust: none; --accent: Highlight; --faint: CanvasText; background-color: Canvas;
   }
   #stage .key.selected { outline: 2px solid Highlight; outline-offset: -2px; }
+  #stage #keyboard.overview-map .key.live-pressed {
+    forced-color-adjust: none; --key-surface: none; --travel-fill: transparent;
+    background-color: Highlight; color: HighlightText;
+  }
+  #stage .key.live-pressed.selected { outline-color: HighlightText; }
   #stage .key:focus-visible { outline: 2px dashed CanvasText; outline-offset: -3px; }
   #stage .key[data-scope-preview]:not(:focus-visible) { outline-color: CanvasText; }
   #stage .key[data-scope-preview].selected:not(:focus-visible) { border: 2px solid Highlight; }
