@@ -39,14 +39,14 @@
 @media (max-width: 585px) {
   .toolbar {
     --profile-row: max(64px,4rem);
-    grid-template-columns: 44px 44px minmax(0,1fr) 44px 44px; grid-template-rows: var(--profile-row) auto;
+    grid-template-columns: 44px auto minmax(0,1fr) 44px 44px; grid-template-rows: var(--profile-row) auto;
     top: calc(-1 * var(--profile-row)); padding: 0 8px 4px; gap: 0 5px; border-radius: 0;
   }
   .toolbar .profile { grid-column: 1 / -2; grid-row: 1; }
   .toolbar #expandNav { grid-column: 1; grid-row: 2; }
   .toolbar #searchSettings { grid-column: 2; grid-row: 2; }
   .toolbar .primary-actions { display: contents; }
-  .edit-status { grid-area: 2 / 3; padding: 0; margin: 0; border: 0; }
+  .edit-status { grid-area: 2 / 3; padding: 0 0 0 4px; margin: 0; border: 0; }
   #reload { grid-area: 1 / 5; }
   #undo { grid-area: 2 / 4; }
   #redo { grid-area: 2 / 5; }
@@ -62,7 +62,7 @@
   #profile { font-size: 15px; }
   #scope, #saveStatus { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body[data-space=settings] .toolbar {
-    grid-template-columns: 44px 44px minmax(0,1fr) auto 44px;
+    grid-template-columns: 44px auto minmax(0,1fr) auto 44px;
     grid-template-rows: 0 auto; top: 0; padding-block: 5px;
   }
   body[data-space=settings] .settings-context { display: none; }

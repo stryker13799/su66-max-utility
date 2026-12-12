@@ -99,6 +99,9 @@
     body.dataset.connection = board ? "online" : offline ? "offline" : "connecting";
     nav.querySelector('[data-tab="gamepad"]').hidden = !board?.gamepad;
     node("offlinePanel").hidden = Boolean(board);
+    const search = node("searchSettings");
+    const next = board ? document.querySelector(".toolbar .primary-actions") : node("offlineHelp");
+    if (search.nextElementSibling !== next) next.before(search);
     if (board) chooserError = "";
     if (offline) {
       const reason = node("keyboard").textContent.trim();

@@ -5,7 +5,7 @@ Set the actuation depth of a single key, tune Rapid Trigger, or change an onboar
 
 **[Open the live configurator](https://su66-max-utility.vercel.app/)** · [Verified hardware and feature coverage](docs/Feature%20coverage.md)
 
-![Quick Settings showing the live RGB keyboard, the distances for WASD and the other 62 keys, and the controls for W](docs/images/quick-settings.png)
+![Quick Settings with actuation on each RGB key, re-press and release on WASD, and the controls for W](docs/images/quick-settings.png)
 
 ## Why I built it
 
@@ -30,7 +30,9 @@ Compatibility with the original **SU66 (non-Max)** is unverified.
 
 ### Find a setting
 
-Click **Search settings** in the toolbar or press **Ctrl+K** (**⌘K** on Mac).
+Click **Search settings** at the top of the window or press **Ctrl+K** (**⌘K** on Mac).
+On a phone, tap **Search**.
+Before you connect, opening a search result starts the demo keyboard.
 Try `calibrate`, `RT`, `dead zone`, `SOCD` or `backup`.
 Use the arrow keys and Enter to open a result, or Escape to go back.
 The [search results](docs/images/search.png) cover both **Keyboard** and **Settings**.
@@ -62,10 +64,13 @@ Close the preview and choose a preset in the editor to save it to the selected k
 ## On the keyboard
 
 **Overview.**
-Quick Settings shows live RGB and groups keys that share the same actuation, trigger mode and active re-press and release distances.
-In the demo, W, A, S and D register at 0.4 mm and the other 62 keys register at 1.5 mm.
+In Quick Settings, read each RGB key from top to bottom.
+The first number is the actuation depth in millimeters.
+Keys with Rapid Trigger on also show the re-press distance (↓) and the release distance (↑), even when they match.
+In the demo, W actuates at 0.4 mm, releases after you lift it 0.15 mm and triggers again when you press it down 0.15 mm.
+The table below the map groups keys with matching settings.
 Hover over a row to find its keys on the keyboard, or select the row to edit those keys together.
-When most keys use the same settings, the larger map shows the actuation depth on the keys that differ.
+On a phone, tap **Enlarge keys** for a closer look.
 
 **Actuation and Rapid Trigger.**
 To tune your movement keys together, click **WASD** below the map in Quick Settings.

@@ -2,7 +2,7 @@
   "use strict";
   const trigger = $("searchSettings"), dialog = $("settingsSearch");
   const input = $("settingsQuery"), list = $("settingsResults");
-  const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
+  const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K";
   trigger.querySelector("kbd").textContent = shortcut;
   trigger.title = "Search settings (" + shortcut + ")";
 
@@ -70,8 +70,8 @@
   function render() {
     const query = input.value.toLowerCase().trim();
     const terms = query.split(/[\s+/-]+/).filter(Boolean);
-    const matches = entries.filter(item => (item.view !== "gamepad" || board.gamepad) &&
-      (item.zone !== 1 || board.effects[1]));
+    const matches = entries.filter(item => (item.view !== "gamepad" || board?.gamepad) &&
+      (item.zone !== 1 || !board || board.effects[1]));
     results = query ? matches.filter(item => {
       const words = [titles[item.view], item.name, item.words, item.help].join(" ").toLowerCase().split(/[^a-z0-9]+/);
       return terms.length && terms.every(term => words.some(word => word.startsWith(term)));
@@ -103,6 +103,10 @@
   }
   async function go(item) {
     dialog.close();
+    if (!board) {
+      await startDemo();
+      if (!board || !window.su66Demo.active) return;
+    }
     await openView(item.view, item.zone, item.paint);
     if (!board || tab !== item.view || (item.zone !== undefined && (area !== item.zone || lightingPaint !== Boolean(item.paint)))) return;
     const target = item.target && (document.querySelector(item.target) || (item.view === "switches" ? $("hwSwitch") : null));
@@ -120,16 +124,19 @@
     target.addEventListener("blur", () => target.classList.remove("search-target"), {once:true});
   }
   function open() {
-    if (!board || calibrating() || document.querySelector("dialog[open]")) return;
+    if ($("tryDemo").disabled || calibrating() || document.querySelector("dialog[open]")) return;
     if (document.body.classList.contains("menu-open")) $("collapseNav").click();
     cancelRemapListen?.();
+    $("searchDemoHint").hidden = Boolean(board);
+    if (board) input.removeAttribute("aria-describedby");
+    else input.setAttribute("aria-describedby", "searchDemoHint");
     input.value = "";
     dialog.showModal();
     render();
   }
   trigger.onclick = open;
   document.addEventListener("keydown", event => {
-    if (!board || event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
         !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
     event.preventDefault();
     if (!event.repeat && !listeningRemapKey) open();

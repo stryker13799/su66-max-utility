@@ -157,7 +157,7 @@ SOFTWARE.
         </div>
         <button type="button" id="searchSettings" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" aria-controls="settingsSearch">
           <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-          <span>Search<span> settings</span></span> <kbd aria-hidden="true">Ctrl K</kbd>
+          <span>Search<span> settings</span></span> <kbd aria-hidden="true">Ctrl+K</kbd>
         </button>
         <div class="primary-actions">
           <div class="edit-status">
@@ -242,6 +242,10 @@ SOFTWARE.
           <button type="button" id="pauseRgb" hidden>Pause preview</button>
           <span id="mapScale"></span>
           <small id="rgbCaption" hidden></small>
+          <div id="mapLegend" hidden>
+            <span class="depth">Actuation</span><span class="repress">↓ Re-press</span><span class="release">↑ Release</span>
+            <span>All in mm</span>
+          </div>
         </form>
         <p class="board-scroll-hint">Scroll sideways to see more keys.</p>
         <div class="board-scroll"><div id="keyboard" aria-label="Choose keys"><div class="waiting">Reading keyboard layout…</div></div></div>
@@ -302,9 +306,10 @@ SOFTWARE.
   <dialog id="settingsSearch" aria-label="Search settings">
     <div class="search-line">
       <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-      <input id="settingsQuery" type="search" role="combobox" aria-label="Search settings" aria-autocomplete="list" aria-expanded="true" aria-controls="settingsResults" autocomplete="off" spellcheck="false" placeholder="Search settings and tools" autofocus>
+      <input id="settingsQuery" type="search" role="combobox" aria-label="Search settings" aria-autocomplete="list" aria-expanded="true" aria-controls="settingsResults" autocomplete="off" spellcheck="false" placeholder="Try calibration, RGB or RT" autofocus>
       <form method="dialog"><button aria-label="Close search">Close</button></form>
     </div>
+    <p id="searchDemoHint" hidden>Choose a result to try it on the demo keyboard.</p>
     <div id="searchCount" role="status"></div>
     <div id="settingsResults" role="listbox" aria-label="Search results"></div>
     <p id="searchHint" hidden>Try “calibration”, “RT” or “lighting”.</p>
@@ -374,7 +379,8 @@ SOFTWARE.
       <h3>Calibrate the keyboard</h3>
       <p>After changing switches, open Calibration. Release all keys before starting, then press each installed key fully and release it. Choose Finish calibration to return to editing.</p>
       <h3>Select and edit keys</h3>
-      <p>Quick Settings groups keys with the same actuation and Rapid Trigger settings. Select a row below the keyboard to edit those keys together.</p>
+      <p>In Overview, the first number on each key is its actuation depth. With Rapid Trigger on, the next two numbers show how far to press again (↓) and release (↑). All distances are in millimeters.</p>
+      <p>Select a row below the keyboard to edit keys with matching settings together.</p>
       <p>Click a key to edit it. Drag to select a group, or hold Ctrl or Shift to add keys. Use View to compare one distance across the keyboard. Double-click a key on a distance map to select all keys with that value.</p>
       <p>Hover over a key to see its settings, or over a control to see which keys it affects. On touch screens, tap a key to see its settings below the map.</p>
       <p>Tab to the map and use the arrow keys to inspect a key. Press Enter to select it.</p>
