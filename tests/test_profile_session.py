@@ -126,6 +126,8 @@ class ProfileSessionTests(unittest.TestCase):
         self.records = records
         page = self.page
         page.set_viewport_size({"width":390, "height":800})
+        page.reload()
+        expect(page.locator("#tuningGroups tr")).to_have_count(2)
         page.locator(".selection summary").click()
         page.locator("#selectAll").click()
         slider = page.locator("#actuation-slider")
@@ -187,7 +189,7 @@ class ProfileSessionTests(unittest.TestCase):
             page.set_viewport_size({"width":width, "height":800})
             for metric, expected in (("actuation",["2-4"]), ("press",["2-5"]), ("release",["2-6"]), ("rapid",["2-5","2-6"])):
                 with self.subTest(width=width, metric=metric):
-                    page.locator("#mobileMapMetric").select_option(metric)
+                    page.locator("#mapMetric").select_option(metric)
                     marked = page.locator(".key[data-map-difference]")
                     expect(marked).to_have_count(len(expected))
                     self.assertEqual(marked.evaluate_all("caps => caps.map(cap => cap.dataset.pos)"), expected)
@@ -214,14 +216,10 @@ class ProfileSessionTests(unittest.TestCase):
         for width in (1280, 1024, 768, 651, 390, 320):
             page.set_viewport_size({"width": width, "height": 900})
             compact = width <= 650
-            selector = "#mobileMapMetric" if compact else "[name=mapMetric][value=release]"
-            anchors = [selector, ".key", "#keyboard", "#panelTitle", "#quickHardware"]
+            anchors = ["#mapMetric", ".key", "#keyboard", "#panelTitle", "#quickHardware"]
             baseline = None
             for metric in ("rgb", "actuation", "rapid", "press", "release", "rgb"):
-                if compact:
-                    page.locator(selector).select_option(metric)
-                else:
-                    page.locator(f"[name=mapMetric][value={metric}]").check()
+                page.locator("#mapMetric").select_option(metric)
                 expect(self.picker).to_be_enabled()
                 positions = [page.locator(anchor).first.bounding_box() for anchor in anchors]
                 if baseline is None:
@@ -240,10 +238,12 @@ class ProfileSessionTests(unittest.TestCase):
                 picker = page.locator("#chooseKey")
                 expect(picker).to_be_visible()
                 expect(picker.locator("option:checked")).to_have_text("66 keys selected")
+                expect(page.locator("#clearSelection")).to_be_hidden()
+                page.locator(".selection summary").click()
                 page.locator("#clearSelection").click()
                 expect(picker.locator("option:checked")).to_have_text("0 keys selected")
                 picker.select_option("2-2")
-                page.locator(".selection summary").click()
+                expect(page.locator("#actuation")).to_be_enabled()
         self.assertEqual(self.write_attempts, [])
         page.locator("#expandNav").click()
         page.locator("nav [data-tab=tuning]").click()

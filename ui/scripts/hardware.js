@@ -110,6 +110,7 @@ function effectGallery(parent, effect, selectValue) {
   hwNode("p", gallery, "Recorded on an SU66 Max with the rainbow palette and no keys held. Select an effect to apply it.", "hint");
   const play = hwButton(gallery, "Play previews", () => {
     const playing = gallery.classList.toggle("playing");
+    interfaceMotion.gallery(gallery, playing);
     play.textContent = playing ? "Pause previews" : "Play previews";
     play.setAttribute("aria-pressed", String(playing));
   });
@@ -117,6 +118,7 @@ function effectGallery(parent, effect, selectValue) {
   play.setAttribute("aria-pressed", "false");
   gallery.addEventListener("toggle", () => {
     if (gallery.open) return;
+    interfaceMotion.gallery(gallery, false);
     gallery.classList.remove("playing");
     play.textContent = "Play previews";
     play.setAttribute("aria-pressed", "false");
@@ -281,6 +283,7 @@ function hwRange(parent, name, id, initial) {
   hwNode("label", row, name).htmlFor = id;
   const slider = hwNode("input", row);
   slider.type = "range";
+  slider.className = "level-slider";
   restoreRangeOnScroll(slider);
   slider.min = "0";
   slider.max = "100";
@@ -366,13 +369,14 @@ async function hardwareFrame(result) {
   }
   if (result.output[0]) {
     const gain = dimmer(0);
-    for (const cap of document.querySelectorAll(".key")) {
+    const keyboard = $("keyboard"), samples = [];
+    for (const cap of keyboard.querySelectorAll(".key")) {
       const pos = cap.dataset.pos;
-      if (!result.keys[pos]) continue;
-      const rgb = (result.keys[pos] = dim(result.keys[pos], gain));
-      if (cap.style.getPropertyValue("--key-rgb") === rgb) continue;
-      cap.style.setProperty("--key-rgb", rgb);
+      if (result.keys[pos]) result.keys[pos] = dim(result.keys[pos], gain);
+      const rgb = result.keys[pos] || cap.style.getPropertyValue("--key-rgb");
+      if (rgb) samples.push([cap, rgb]);
     }
+    interfaceMotion.rgbFrame(keyboard, samples);
     receivedRgbFrame(0,result.keys);
   }
   if (result.output[1]) {
@@ -417,8 +421,8 @@ function checkPollingRate(rate) {
 async function loadQuickHardware() {
   const host = $("quickHardware");
   brightnessPreview = null;
-  updateRgbCaption();
   quickState = null;
+  updateRgbCaption();
   host.replaceChildren();
   try {
     quickState = await api("hw_quick");
@@ -428,6 +432,7 @@ async function loadQuickHardware() {
     return;
   }
   const state = quickState;
+  updateRgbCaption();
   function quickCard(title, action, open) {
     const card = hwCard(host, title);
     const header = hwNode("div", card, undefined, "quick-card-head");
@@ -490,13 +495,15 @@ async function saveQuickLight() {
   brightnessPreview = null;
   updateRgbCaption();
 }
-function renderStripColors(strip, colors) {
-  Array.from(strip.children).forEach((pixel, i) => {
-    if (pixel.dataset.rgb !== colors[i]) {
-      pixel.style.backgroundColor = colors[i];
-      pixel.dataset.rgb = colors[i];
-    }
-  });
+function renderStripColors(strip, colors, immediate = false) {
+  const samples = [];
+  for (const [i, pixel] of [...strip.children].entries()) {
+    const rgb = colors[i] || pixel.dataset.rgb;
+    if (!rgb) continue;
+    if (pixel.dataset.rgb !== rgb) pixel.dataset.rgb = rgb;
+    samples.push([pixel, rgb]);
+  }
+  interfaceMotion.rgbFrame(strip, samples, immediate);
 }
 function hwStrip(parent) {
   const strip = hwNode("div", parent);
@@ -505,16 +512,18 @@ function hwStrip(parent) {
   strip.style.cssText =
     "display:grid;grid-template-columns:repeat(38,1fr);gap:1px;margin:8px 0;height:8px;border-radius:3px;overflow:hidden";
   for (let i = 0; i < 38; i++) hwNode("i", strip);
-  if (rgbFrames[1]) renderStripColors(strip,rgbFrames[1].colors);
+  if (rgbFrames[1]) renderStripColors(strip,rgbFrames[1].colors, true);
   hwButton(parent, "Pause preview", toggleRgbPreview).id = "stripPause";
   hwNode("small", parent, "", "hint").id = "stripCaption";
   updateRgbCaption();
 }
+function calibrating() {
+  return $("hwCalibrate")?.dataset.active === "true";
+}
 function canLeaveSwitchCalibration() {
-  const finish = $("hwCalibrate");
-  if (tab !== "switches" || finish?.dataset.active !== "true") return true;
+  if (!calibrating()) return true;
   notice("Finish calibration before switching screens or profiles.");
-  finish.focus();
+  $("hwCalibrate").focus();
   return false;
 }
 async function hardwareRender() {
@@ -524,9 +533,16 @@ async function hardwareRender() {
   clearTimeout(hardwareCalibrationTimer);
   const customPage = page === "lighting";
   const positions = selectedKeys().map(([row, col]) => [row, col]);
-  const action = { lighting: "hw_light", device: "hw_general", switches: "hw_device" }[page];
-  const state = await api(action, { led: hardwareStripLed, positions });
+  const action = { lighting: "hw_light", device: "hw_general", switches: "hw_device", calibration: "hw_calibration_info" }[page];
+  const state = await api(action, { led: hardwareStripLed, positions }).catch(error => {
+    if (board && tab === page && generation === hardwareView && ["calibration", "switches"].includes(page)) {
+      host.replaceChildren();
+      hwButton(host, "Retry reading settings", () => job(read));
+    }
+    throw error;
+  });
   if (generation !== hardwareView || tab !== page || !board) return;
+  interfaceMotion.stopGallery();
   host.replaceChildren();
   const form = hwNode("form", host);
   form.className = customPage ? "hw-layout rgb-workbench" : "hw-layout " + (page === "device" ? "device-settings" : "switch-settings");
@@ -886,7 +902,7 @@ async function hardwareRender() {
     hwNode("p", form, "These settings apply to every onboard profile.", "settings-scope hw-wide");
     const choices = {
       rate: ["USB polling rate", state.rates.map((v) => [v, hwRateNames[v]]),
-        "Choose how often the keyboard can report input over USB. Changing the rate may briefly reconnect it."],
+        "How often the keyboard reports input over USB. Changing the rate may briefly disconnect it."],
       system: [
         "Operating system layout",
         [
@@ -903,7 +919,7 @@ async function hardwareRender() {
           [1, "On"],
           [0, "Off"],
         ],
-        "Enable the keyboard's filter for small fluctuations in switch position.",
+        "Filters out small changes in switch position.",
       ],
     };
     for (const [name, [title, items, description]] of Object.entries(choices)) {
@@ -978,8 +994,13 @@ async function hardwareRender() {
     reset.disabled = true;
     scope.onchange = () => { reset.disabled = !scope.value; };
   } else {
-    const switches = hwCard(form, "Installed switch", true);
+    const calibration = renderCalibration(form, state);
+    if (page === "calibration") return;
+    const presetLabel = positions.length === 1 ? "Preset for " + physical() : "Preset for " + positions.length + " keys";
     const parsedPresets = Object.entries(state.presets).map(([hex, name]) => parseSwitchPreset(hex, name));
+    const hasCatalog = parsedPresets.length > 1;
+    const switches = hwCard(form, hasCatalog && positions.length ? presetLabel : "Installed switch", true);
+    switches.hidden = state.calibrating;
     const presetByHex = new Map(parsedPresets.map((item) => [item.hex, item]));
     const switchItems = hwPresets(state.presets),
       currentPresets = Object.values(state.switches);
@@ -989,14 +1010,14 @@ async function hardwareRender() {
     const renderSwitchSummary = (activeHex) => {
       summary.replaceChildren();
       if (!positions.length) {
-        hwNode("p", summary, "Select one or more keys on the keyboard map to inspect or change their switch preset.", "hint");
+        hwNode("p", summary, "Select keys on the map to see their switch preset.", "hint");
         return;
       }
       const info = activeHex && activeHex !== "mixed" ? presetByHex.get(activeHex) : null;
       const head = hwNode("div", summary, undefined, "switch-summary-head");
       const titleWrap = hwNode("div", head);
       hwNode("strong", titleWrap, info ? info.label : "Mixed switch presets");
-      if (info?.original) hwNode("span", titleWrap, "Original catalog: " + info.original, "switch-original");
+      if (info?.original) hwNode("span", titleWrap, info.original, "switch-original").lang = "zh-Hans";
       const badges = hwNode("div", head, undefined, "switch-badges");
       if (info) hwNode("span", badges, info.travel.toFixed(2) + " mm travel", "switch-badge");
       if (positions.length === 1 && typeof state.calibrated === "boolean") {
@@ -1005,9 +1026,10 @@ async function hardwareRender() {
       }
     };
     renderSwitchSummary(mixed ? "mixed" : currentPresets[0]);
+    if (!state.calibrating) switches.append(calibration);
     const switchSelect = hwSelect(
       switches,
-      positions.length === 1 ? "Preset for " + physical() : "Preset for " + positions.length + " keys",
+      presetLabel,
       "hwSwitch",
       switchItems,
       mixed ? "mixed" : currentPresets[0],
@@ -1035,16 +1057,17 @@ async function hardwareRender() {
           renderSwitchSummary(value);
           syncSwitchList();
         },
-        "hwSwitch",
+        hasCatalog ? "switchSearch" : "hwSwitch",
       );
     };
-    if (parsedPresets.length > 1) {
+    if (hasCatalog) {
+      switchSelect.closest(".field").hidden = true;
       const finder = hwNode("div", switches, undefined, "switch-finder");
       const search = hwNode("input", finder);
       search.id = "switchSearch";
       search.type = "search";
       search.value = switchSearchQuery;
-      search.placeholder = "Search switches by English name, brand, or Chinese name…";
+      search.placeholder = "Name, brand or travel in mm";
       search.setAttribute("aria-label", "Filter switch presets");
       const knownGroups = ["Gateron", "TTC", "Jiang Wan", "Other"];
       const presentBrands = knownGroups.filter((brand) => parsedPresets.some((p) => p.brand === brand));
@@ -1054,7 +1077,7 @@ async function hardwareRender() {
       brandBar.setAttribute("role", "group");
       brandBar.setAttribute("aria-label", "Filter switches by catalog group");
       const list = hwNode("div", finder, undefined, "switch-list");
-      list.setAttribute("role", "radiogroup");
+      list.setAttribute("role", "listbox");
       list.setAttribute("aria-label", "Switch presets");
       const countLine = hwNode("p", finder, "", "hint switch-count");
       const renderList = () => {
@@ -1073,11 +1096,11 @@ async function hardwareRender() {
             switchSelect.dispatchEvent(new Event("change", { bubbles: true }));
           });
           btn.className = "switch-item";
-          btn.setAttribute("role", "radio");
+          btn.setAttribute("role", "option");
           btn.dataset.hex = item.hex;
           btn.disabled = switchSelect.disabled;
           const selected = switchSelect.value === item.hex;
-          btn.setAttribute("aria-checked", String(selected));
+          btn.setAttribute("aria-selected", String(selected));
           btn.tabIndex = -1;
           const top = hwNode("span", btn, undefined, "switch-item-top");
           hwNode("strong", top, item.model);
@@ -1090,11 +1113,11 @@ async function hardwareRender() {
             orig.lang = "zh-Hans";
           }
         }
-        const focusable = list.querySelector('[aria-checked="true"]') || list.firstElementChild;
+        const focusable = list.querySelector('[aria-selected="true"]') || list.firstElementChild;
         if (focusable) focusable.tabIndex = 0;
         countLine.textContent = matches.length === 0
-          ? "No switches match your filter."
-          : "Showing " + matches.length + " of " + parsedPresets.length + " supported switches.";
+          ? "No matches. Try another name or brand."
+          : matches.length + " of " + parsedPresets.length + " switches";
       };
       list.onfocusin = (event) => {
         const btn = event.target.closest(".switch-item");
@@ -1118,16 +1141,13 @@ async function hardwareRender() {
           Home: 0,
           End: items.length - 1,
         }[event.key];
-        const target = items[Math.max(0, Math.min(nextIdx, items.length - 1))];
-        if (target) {
-          target.focus();
-          if (!target.disabled) target.click();
-        }
+        // Applying a preset clears calibration. Browsing the catalog must be read-only.
+        items[Math.max(0, Math.min(nextIdx, items.length - 1))].focus();
       };
       syncSwitchList = () => {
         for (const btn of list.children) {
           const checked = btn.dataset.hex === switchSelect.value;
-          btn.setAttribute("aria-checked", String(checked));
+          btn.setAttribute("aria-selected", String(checked));
           btn.tabIndex = checked ? 0 : -1;
         }
         if (!list.querySelector('.switch-item[tabindex="0"]') && list.firstElementChild) {
@@ -1146,90 +1166,123 @@ async function hardwareRender() {
       search.oninput = renderList;
       renderList();
     }
-    hwNode(
-      "p",
-      switches,
-      state.calibrating
-        ? "Finish calibration below before changing switch presets."
-        : "Choose the switch installed in the selected keys. Changing the preset clears their calibration. Calibrate those keys again below.",
-      "hint",
-    );
-    const calibration = hwCard(form, "Keyboard calibration", true);
-    const line = hwNode(
-      "p",
-      calibration,
-      state.calibrating
-        ? "Press each installed key all the way down and release it. Calibrated keys highlight in green on the map."
-        : "Release all keys before starting. Then fully press and release each installed key and choose Finish calibration.",
-      "hint",
-    );
-    const calProgressWrap = hwNode("div", calibration, undefined, "cal-progress");
-    calProgressWrap.hidden = !state.calibrating;
-    const calBar = hwNode("div", calProgressWrap, undefined, "cal-progress-bar");
-    calBar.setAttribute("role", "progressbar");
-    calBar.setAttribute("aria-label", "Calibration progress");
-    calBar.setAttribute("aria-valuemin", "0");
-    calBar.setAttribute("aria-valuemax", "100");
-    calBar.setAttribute("aria-valuenow", "0");
-    const calBarFill = hwNode("div", calBar, undefined, "cal-progress-fill");
-    const calLabel = hwNode("span", calProgressWrap, "Reading calibration progress…", "hint");
-    const calibrationButton = hwButton(calibration, state.calibrating ? "Finish calibration" : "Start calibration", () =>
-      navigate(async () => {
-        if (
-          !state.calibrating &&
-          !window.confirm(
-            "Start calibration for the whole keyboard? Release all keys first, then press each installed key fully and release it. Finish calibration here.",
-          )
-        )
-          return;
-        await api("hw_calibration", { enter: !state.calibrating });
-        draft = {};
+  }
+}
+
+function markCalibration(cap, status) {
+  cap.classList.toggle("needs-calibration", status === 0);
+  cap.classList.toggle("calibrated-new", status === 2);
+  if (status === 0) cap.setAttribute("aria-description", "Needs calibration");
+  else if (status === 2) cap.setAttribute("aria-description", "Calibrated this session");
+  else cap.removeAttribute("aria-description");
+}
+
+function renderCalibration(form, {calibrating: active, uncalibrated}) {
+  const card = hwNode("section", form, undefined, "calibration-card");
+  const instructions = hwNode("div", card);
+  const heading = hwNode("h2", instructions, "Keyboard calibration");
+  heading.id = "calibrationStep";
+  heading.tabIndex = -1;
+  const guide = hwNode("p", instructions);
+  if (active) {
+    heading.textContent = "Press and release each key";
+    guide.textContent = window.su66Demo?.active
+      ? "Use your keyboard or tap the map. Green keys are done."
+      : "Press each key all the way down, then release it. Green keys are done.";
+  } else if (uncalibrated) {
+    const count = uncalibrated.length;
+    heading.textContent = count === 0 ? "All " + board.keys.length + " keys are calibrated" :
+      count === 1 ? "1 key needs calibration" : count + " keys need calibration";
+    guide.textContent = count ? "Look for amber keys on the map. Release all keys before you start." :
+      "Recalibrate if you change switches or a key feels off.";
+    for (const cap of $("keyboard").querySelectorAll(".key")) {
+      markCalibration(cap, uncalibrated.includes(cap.dataset.pos) ? 0 : 1);
+    }
+  } else {
+    heading.hidden = true;
+    guide.textContent = "Changing a preset clears calibration for the selected keys.";
+  }
+  const actions = hwNode("div", card, undefined, "cal-actions");
+  if (uncalibrated?.length === 0) hwButton(actions, "Test keys", () => openView("tester"));
+  const button = hwButton(actions, active ? "Finish calibration" : "Start calibration", async () => {
+    await navigate(async () => {
+      if (!active && !window.confirm("Start calibration for the whole keyboard? Release all keys before continuing.")) return;
+      await api("hw_calibration", { enter: !active });
+      clearTimeout(hardwareCalibrationTimer);
+      if (active) {
+        card.remove();
+        for (const cap of $("keyboard").querySelectorAll(".key")) markCalibration(cap, null);
         await hardwareRender();
-        notice(state.calibrating ? "Calibration finished" : "Calibration started");
-        if (state.calibrating)
-          document.querySelectorAll(".key.calibrated-new").forEach((el) => {
-            el.classList.remove("calibrated-new");
-          });
-      }),
-    );
-    calibrationButton.id = "hwCalibrate";
-    calibrationButton.dataset.active = String(state.calibrating);
-    if (state.calibrating) {
-      const update = async () => {
-        if (!board || tab !== "switches" || generation !== hardwareView) return;
-        try {
-          const report = await api("hw_calibration_status");
-          if (generation !== hardwareView || tab !== "switches") return;
-          const states = Object.values(report.status);
-          const fresh = states.filter((v) => v === 2).length,
-            stored = states.filter((v) => v === 1).length;
-          const total = Math.max(1, states.length);
-          const pct = Math.round(((fresh + stored) / total) * 100);
-          calBarFill.style.width = pct + "%";
-          calBar.setAttribute("aria-valuenow", String(pct));
-          calLabel.textContent = (fresh + stored) + " / " + states.length + " keys calibrated (" + fresh + " new this session)";
-          line.textContent =
-            fresh +
-            " new · " +
-            stored +
-            " previously calibrated · " +
-            (states.length - fresh - stored) +
-            " uncalibrated. " +
-            physical() +
-            " reads " +
-            (report.travel / 1000).toFixed(3) +
-            " mm, ADC " +
-            report.adc +
-            ".";
-          document.querySelectorAll(".key").forEach((el) => {
-            el.classList.toggle("calibrated-new", report.status[el.dataset.pos] === 2);
-          });
-          hardwareCalibrationTimer = setTimeout(update, 350);
-        } catch (e) {
-          notice(e.message);
+        notice("Calibration finished.");
+      } else {
+        // Keep Finish available even if a subsequent hardware read fails.
+        if ($("hwSwitch")) {
+          $("hwSwitch").disabled = true;
+          $("hwSwitch").closest(".hw-card").hidden = true;
         }
-      };
-      hardwareCalibrationTimer = setTimeout(update, 100);
+        card.remove();
+        renderCalibration(form, {calibrating: true});
+        notice("Calibration started");
+      }
+      window.refreshShell();
+      window.scrollTo(0, 0);
+    });
+    // Enter and Space are keys to measure, so don't leave focus on Finish.
+    if (calibrating()) $("calibrationStep").focus({preventScroll: true});
+  });
+  button.id = "hwCalibrate";
+  button.dataset.active = String(active);
+  if (!active) return card;
+
+  // Tab can focus Finish while working across a row. Typing more keys resumes measurement.
+  button.onkeydown = event => {
+    if (event.key.length === 1 && event.key !== " ") heading.focus({preventScroll: true});
+  };
+  heading.onkeydown = event => {
+    if ([" ", "ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) event.preventDefault();
+  };
+
+  const progress = hwNode("div", card, undefined, "cal-progress");
+  const label = hwNode("strong", progress, "Reading calibration progress…");
+  const bar = hwNode("div", progress, undefined, "cal-progress-bar");
+  bar.setAttribute("role", "progressbar");
+  bar.setAttribute("aria-label", "Calibration progress");
+  bar.setAttribute("aria-valuemin", "0");
+  const fill = hwNode("div", bar, undefined, "cal-progress-fill");
+  const details = hwNode("div", progress, undefined, "cal-details");
+  const previous = hwNode("span", details);
+  const reading = hwNode("span", details);
+  async function update() {
+    if (!board || !card.isConnected) return;
+    try {
+      const report = await api("hw_calibration_status");
+      if (!card.isConnected) return;
+      const states = Object.values(report.status);
+      const fresh = states.filter(v => v === 2).length;
+      const stored = states.filter(v => v === 1).length;
+      const total = states.length;
+      interfaceMotion.progress(fill, fresh / total);
+      bar.setAttribute("aria-valuemax", total);
+      bar.setAttribute("aria-valuenow", fresh);
+      label.textContent = fresh + " of " + total + " keys measured this session";
+      previous.textContent = stored + " previously calibrated · " + (total - fresh - stored) + " uncalibrated";
+      reading.textContent = physical() + " · " + (report.travel / 1000).toFixed(3) + " mm · ADC " + report.adc;
+      for (const cap of $("keyboard").querySelectorAll(".key")) markCalibration(cap, report.status[cap.dataset.pos]);
+      if (fresh === total) {
+        heading.textContent = "All keys measured";
+        guide.textContent = "Finish calibration to try the keys in Input Tester.";
+      }
+      hardwareCalibrationTimer = setTimeout(update, 350);
+    } catch (error) {
+      if (!card.isConnected) return;
+      label.textContent = "Progress unavailable. " + error.message;
+      hwButton(progress, "Retry progress check", event => {
+        event.currentTarget.remove();
+        heading.focus({preventScroll: true});
+        update();
+      });
     }
   }
+  hardwareCalibrationTimer = setTimeout(update, 100);
+  return card;
 }

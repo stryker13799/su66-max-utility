@@ -1,5 +1,6 @@
 import struct
 import unittest
+from unittest.mock import Mock
 
 import hardware
 from profiles import apply_record, switch_consent
@@ -28,6 +29,16 @@ class SwitchRestoreTests(unittest.TestCase):
         apply_record(self, 0, ("key", "2-2"), desired, self.previous, 0)
         self.assertEqual(self.raw[20], 1)
         self.assertEqual(list(struct.unpack_from("<B7H", self.raw, 4)), desired[0])
+
+    def test_calibration_overview_reads_only_saved_flags_when_idle(self):
+        board = Mock(session=9, keys={(2, 2): 26, (2, 3): 8})
+        board._calibration_session = None
+        board.packet.side_effect = [bytes(self.raw), bytes(64)]
+        info = hardware.dispatch(board, "hw_calibration_info", {})
+        self.assertEqual(info, {"calibrating": False, "uncalibrated": ["2-3"]})
+        self.assertEqual([call.args[0] for call in board.packet.call_args_list], [[4, 1, 2, 2], [4, 1, 2, 3]])
+        board._calibration_session = board.session
+        self.assertEqual(hardware.dispatch(board, "hw_calibration_info", {}), {"calibrating": True})
 
     def test_consent_covers_exact_positions_and_presets(self):
         before = {"switches": {"2-2": self.previous[1]}}

@@ -88,7 +88,9 @@ SOFTWARE.
   <path d="M14 20h6" />
   <path d="M12 15l-2 -2h-3a1 1 0 0 1 -1 -1v-8a1 1 0 0 1 1 -1h10a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-3l-2 2" /></symbol><symbol id="i-x" viewBox="0 0 24 24"><path stroke="none" d="M0 0h24v24H0z" fill="none" />
   <path d="M18 6l-12 12" />
-  <path d="M6 6l12 12" /></symbol></svg>
+  <path d="M6 6l12 12" /></symbol>
+  <symbol id="i-calibration" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4m10 6h-4m-6 10v-4M2 12h4"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol></svg>
   <a class="skip" href="#workspace">Skip to keyboard settings</a>
   <div class="app">
     <aside class="sidebar" id="sidebar" aria-label="Configuration menu">
@@ -108,6 +110,11 @@ SOFTWARE.
           <button type="button" data-tab="profiles" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layout-grid-add"></use></svg><span>My Profiles</span></button>
         </div>
         <div class="nav-group">
+          <h2>Setup &amp; testing</h2>
+          <button type="button" data-tab="calibration" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-calibration"/></svg><span>Calibration</span></button>
+          <button type="button" data-tab="tester" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg><span>Input Tester</span></button>
+        </div>
+        <div class="nav-group">
           <h2>Key settings</h2>
           <button type="button" data-tab="tuning" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrows-vertical"></use></svg><span>Actuation Point</span></button>
           <button type="button" data-tab="rt" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrows-up-down"></use></svg><span>Rapid Trigger</span></button>
@@ -116,10 +123,6 @@ SOFTWARE.
           <button type="button" data-tab="advanced" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-stack-2"></use></svg><span>Advanced Keys</span></button>
           <button type="button" data-tab="gamepad" aria-pressed="false" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-device-gamepad"></use></svg><span>Gamepad</span></button>
           <button type="button" data-tab="macros" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-timeline-event"></use></svg><span>Macros</span></button>
-        </div>
-        <div class="nav-group">
-          <h2>Tools</h2>
-          <button type="button" data-tab="tester" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-keyboard"></use></svg><span>Input Tester</span></button>
         </div>
         <div class="nav-group" data-settings hidden>
           <h2>Keyboard settings</h2>
@@ -152,6 +155,10 @@ SOFTWARE.
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4-1 12-12a2.5 2.5 0 0 0-4-4L4 15z"/></svg>
           </button>
         </div>
+        <button type="button" id="searchSettings" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" aria-controls="settingsSearch">
+          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+          <span>Search<span> settings</span></span> <kbd aria-hidden="true">Ctrl K</kbd>
+        </button>
         <div class="primary-actions">
           <div class="edit-status">
             <span id="pinnedProfile" aria-hidden="true"></span>
@@ -167,7 +174,8 @@ SOFTWARE.
       </header>
 
       <aside id="demoBanner" aria-label="Demo mode notice" hidden>
-        <div><strong>Demo keyboard</strong><span>Changes reset when you leave.</span><button id="trySwitch" type="button" hidden>Try the switch</button></div>
+        <span>Changes reset on exit.</span>
+        <button id="trySwitch" type="button" hidden>Try the switch</button>
         <button id="exitDemo" type="button">Leave demo</button>
       </aside>
       <aside id="saveRecovery" aria-label="Save recovery notice" hidden>
@@ -200,7 +208,11 @@ SOFTWARE.
           </figure>
         </div>
       </section>
-      <div class="section-top"><h1 id="panelTitle" tabindex="-1">Quick Settings</h1></div>
+      <div class="section-top">
+        <h1 id="panelTitle" tabindex="-1">Quick Settings</h1>
+        <button type="button" id="openCalibration" aria-label="Calibrate keyboard"><svg class="icon" aria-hidden="true"><use href="#i-calibration"/></svg>Calibrate<span> keyboard</span></button>
+      </div>
+      <div class="key-workspace">
       <section id="stage" aria-label="Physical keyboard layout">
         <div id="remapLayers" role="group" aria-label="Remap layer" hidden>
           <span id="remapBank">Keymap</span>
@@ -214,25 +226,33 @@ SOFTWARE.
           <summary id="layerReferenceTitle">Layer assignments</summary>
           <input id="layerSearch" type="search" aria-label="Filter layer assignments by key or action" placeholder="Find a key or action…">
           <output id="layerMatches" for="layerSearch"></output>
+          <p id="layerNoMatches" class="hint" hidden>Try another key or action name, or clear the search.</p>
           <div id="layerAssignments"></div>
         </details>
         <form id="mapTools" class="map-tools" hidden>
-          <fieldset><legend>Key map</legend>
-            <label><input name="mapMetric" type="radio" value="rgb" checked>Live RGB</label>
-            <label><input name="mapMetric" type="radio" value="actuation">Actuation</label>
-            <label><input name="mapMetric" type="radio" value="rapid">Re-press + release</label>
-            <label><input name="mapMetric" type="radio" value="press">Re-press</label>
-            <label><input name="mapMetric" type="radio" value="release">Release</label>
-          </fieldset>
-          <label class="mobile-map">Map <select id="mobileMapMetric" aria-label="Key map"></select></label>
+          <label>View
+            <select id="mapMetric" aria-label="Key map">
+              <option value="rgb">Overview</option>
+              <option value="actuation">Actuation</option>
+              <option value="rapid">Re-press + release</option>
+              <option value="press">Re-press</option>
+              <option value="release">Release</option>
+            </select>
+          </label>
           <button type="button" id="pauseRgb" hidden>Pause preview</button>
           <span id="mapScale"></span>
-          <small id="rgbCaption" hidden>Colors show the keyboard’s live backlight.</small>
+          <small id="rgbCaption" hidden></small>
         </form>
         <p class="board-scroll-hint">Scroll sideways to see more keys.</p>
         <div class="board-scroll"><div id="keyboard" aria-label="Choose keys"><div class="waiting">Reading keyboard layout…</div></div></div>
+        <div id="tuningOverview" hidden>
+          <table aria-label="Keys with matching settings">
+            <thead><tr><th>Select keys</th><th>Actuation</th><th class="trigger-mode">Trigger mode</th><th>Re-press</th><th>Release</th></tr></thead>
+            <tbody id="tuningGroups"></tbody>
+          </table>
+        </div>
         <div class="board-controls">
-          <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><button id="quickBoardSize" type="button" aria-controls="keyboard" hidden>Enlarge keys</button><span id="mapDetail" hidden></span><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
+          <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><button id="quickBoardSize" type="button" aria-controls="keyboard" hidden>Enlarge keys</button><span id="mapDetail" hidden></span><span id="keyPreview" hidden><strong></strong> <span></span></span><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
           <details class="selection" open><summary>Selection tools</summary>
             <div class="selection-actions" role="group" aria-label="Key selection tools">
               <button type="button" id="touchSelect" aria-pressed="false">Multi-select</button>
@@ -242,7 +262,7 @@ SOFTWARE.
               <button type="button" id="selectArrows">Arrows</button>
               <button type="button" id="invertSelection">Invert</button>
               <button type="button" id="clearSelection">Clear</button>
-              <button type="button" id="matchKeys" title="Select keys with the same distance on this map" hidden>Select matching</button>
+              <button type="button" id="matchKeys" hidden>Select matching</button>
             </div>
           </details>
         </div>
@@ -275,22 +295,35 @@ SOFTWARE.
           <div class="graphfoot"><span>Last 4 seconds</span></div>
         </section>
       </div>
+      </div>
     </main>
   </div>
+
+  <dialog id="settingsSearch" aria-label="Search settings">
+    <div class="search-line">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="settingsQuery" type="search" role="combobox" aria-label="Search settings" aria-autocomplete="list" aria-expanded="true" aria-controls="settingsResults" autocomplete="off" spellcheck="false" placeholder="Search settings and tools" autofocus>
+      <form method="dialog"><button aria-label="Close search">Close</button></form>
+    </div>
+    <div id="searchCount" role="status"></div>
+    <div id="settingsResults" role="listbox" aria-label="Search results"></div>
+    <p id="searchHint" hidden>Try “calibration”, “RT” or “lighting”.</p>
+    <footer><span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span><span><kbd>Enter</kbd> Open</span><span><kbd>Esc</kbd> Close</span></footer>
+  </dialog>
 
   <dialog id="strokeCompare" aria-labelledby="compareTitle" aria-describedby="compareHelp">
     <header class="compare-head">
       <h2 id="compareTitle">Compare presets</h2>
       <form method="dialog"><button type="submit" aria-label="Close comparison"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></form>
     </header>
-    <p id="compareHelp">Try different depths to see when a key first registers. Choose a preset in the editor to save it.</p>
+    <p id="compareHelp">Move the slider or record a press to see which presets register. This preview leaves your settings unchanged.</p>
     <div class="compare-mode" role="group" aria-label="Press source">
       <button id="strokePreview" type="button" aria-pressed="true">Try a depth</button>
       <button id="strokeRecord" type="button" aria-pressed="false">Record a press</button>
     </div>
     <div class="depth-input" id="depthInput">
       <div><label for="strokeDepth">Press depth</label><output id="strokeDepthValue" for="strokeDepth"></output></div>
-      <input type="range" id="strokeDepth" min="0" step="10" autofocus>
+      <input type="range" class="level-slider" id="strokeDepth" min="0" step="10" autofocus>
       <div class="depth-scale" aria-hidden="true"><span>Rest · 0 mm</span><span id="depthLimit"></span></div>
     </div>
     <div class="capture-input" id="captureInput" hidden>
@@ -298,9 +331,20 @@ SOFTWARE.
       <button id="strokePad" type="button" hidden>Play a demo press</button>
       <button id="strokeAgain" type="button" hidden>Record again</button>
     </div>
+    <details id="strokeTrace" hidden>
+      <summary>View recorded travel</summary>
+      <div class="stroke-plot-frame">
+        <canvas id="strokePlot" role="img" aria-label="Recorded key depth and current actuation threshold. Use the replay position slider to seek with the keyboard."></canvas>
+        <span id="strokeCursor" aria-hidden="true" hidden><span></span></span>
+      </div>
+      <div class="stroke-replay-controls">
+        <button id="strokePlay" type="button">Play recording</button>
+        <output id="strokeReplayValue" for="strokeSeek" aria-live="off"></output>
+      </div>
+      <input id="strokeSeek" class="level-slider" type="range" min="0" step="1" value="0" aria-label="Replay position">
+    </details>
     <p id="compareSummary"></p>
     <ul id="strokeResults" aria-label="Preset comparison"></ul>
-    <details id="strokeTrace" hidden><summary>View recorded travel</summary><canvas id="strokePlot" role="img" aria-label="Travel from the start of the press to its release"></canvas></details>
   </dialog>
 
   <dialog id="shortcutDialog" aria-labelledby="shortcutTitle">
@@ -325,15 +369,23 @@ SOFTWARE.
     <p id="usbHelp">Keep the Windows launcher open. If it can't find your SU66 Max, close other keyboard utilities and reconnect it with a USB data cable.</p>
     <p>This configurator supports the Everglide SU66 Max. The original SU66 hasn't been tested.</p>
     <section id="editorHelp">
+      <h3>Find a setting</h3>
+      <p>Press Ctrl+K (⌘K on Mac) or use Search settings in the toolbar. Try “calibrate”, “dead zone” or “RT”. Opening a result leaves your settings unchanged.</p>
+      <h3>Calibrate the keyboard</h3>
+      <p>After changing switches, open Calibration. Release all keys before starting, then press each installed key fully and release it. Choose Finish calibration to return to editing.</p>
       <h3>Select and edit keys</h3>
-      <p>Click a key to edit it. Drag to select a group, or hold Ctrl or Shift to add keys. On a distance map, double-click a key to select all keys with that value.</p>
-      <p>Using a keyboard? Tab to the map, move with the arrow keys and press Enter to select.</p>
+      <p>Quick Settings groups keys with the same actuation and Rapid Trigger settings. Select a row below the keyboard to edit those keys together.</p>
+      <p>Click a key to edit it. Drag to select a group, or hold Ctrl or Shift to add keys. Use View to compare one distance across the keyboard. Double-click a key on a distance map to select all keys with that value.</p>
+      <p>Hover over a key to see its settings, or over a control to see which keys it affects. On touch screens, tap a key to see its settings below the map.</p>
+      <p>Tab to the map and use the arrow keys to inspect a key. Press Enter to select it.</p>
       <h3>Onboard profiles</h3>
       <p>Choose an onboard slot in the toolbar, or use its keyboard shortcut.</p>
       <dl id="profileShortcuts" hidden></dl>
     </section>
     <!-- Web analytics disclosure -->
   </dialog>
+  <script src="gsap.min.js"></script>
+  <script src="interface-motion.js"></script>
   <script src="demo.js"></script>
   <script src="motion.js"></script>
   <script src="studio.js"></script>
@@ -341,5 +393,6 @@ SOFTWARE.
   <script src="hardware.js"></script>
   <script src="updates.js"></script>
   <script src="shell.js"></script>
+  <script src="search.js"></script>
 </body>
 </html>

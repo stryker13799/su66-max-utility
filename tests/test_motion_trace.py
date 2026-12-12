@@ -19,6 +19,7 @@ class TravelTraceTests(unittest.TestCase):
             page.set_content(
                 html[start : html.index("</section>", start) + len("</section>")]
             )
+            page.add_script_tag(path=SOURCE / "vendor" / "gsap.min.js")
             page.add_script_tag(path=SOURCE / "scripts" / "motion.js")
             curves = page.evaluate("""async () => {
                 const ctx = document.getElementById('graph').getContext('2d');

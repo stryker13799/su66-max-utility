@@ -89,6 +89,7 @@ html:has(#strokeCompare[open]) { overflow: hidden; }
 #compareSummary { margin: 12px 0 5px; font-weight: 600; }
 #strokeResults { padding: 0; margin: 0; list-style: none; }
 #strokeResults li { display: grid; grid-template-columns: minmax(77px,1fr) minmax(30px,1.2fr) minmax(90px,1fr); align-items: center; gap: 8px; min-height: 48px; border-top: 1px solid var(--line); }
+#strokeResults [data-current] { border-top: 0; }
 .preset-name { display: grid; }
 .preset-name strong { font-size: 14px; }
 .depth-track { position: relative; height: 5px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--travel), var(--hover) var(--travel)); }
@@ -97,9 +98,25 @@ html:has(#strokeCompare[open]) { overflow: hidden; }
 [data-hit=true] .preset-verdict { color: var(--accent); font-weight: 600; }
 #strokeTrace { margin-top: 8px; }
 #strokeTrace summary { padding-block: 8px; color: var(--muted); cursor: pointer; }
-#strokePlot { display: block; width: 100%; height: 94px; border-radius: 5px; background: var(--page); color: var(--ink); }
+.stroke-plot-frame { position: relative; overflow: hidden; border-radius: 5px; }
+#strokePlot { display: block; width: 100%; height: 94px; border-radius: 5px; background: var(--page); color: var(--ink); cursor: ew-resize; touch-action: pan-y; }
+#strokeCursor {
+  position: absolute; inset: 4px auto 4px 0; width: 1px;
+  color: var(--accent); background: currentColor; pointer-events: none;
+}
+#strokeCursor > span {
+  position: absolute; top: -3px; left: -3px; width: 7px; height: 7px;
+  border-radius: 50%; background: currentColor; box-shadow: 0 0 0 2px var(--page);
+}
+.stroke-replay-controls {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px;
+}
+#strokePlay { min-height: 44px; padding-inline: 9px; }
+#strokeReplayValue { color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
+#strokeSeek { display: block; width: 100%; min-height: 36px; margin: 0; cursor: pointer; }
 @media (forced-colors:active) {
   .depth-track { border-block: 1px solid CanvasText; }
   .depth-track::after { background: CanvasText; }
   .compare-mode [aria-pressed=true] { outline: 2px solid Highlight; }
+  #strokeCursor { forced-color-adjust: none; color: Highlight; }
 }

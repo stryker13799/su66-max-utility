@@ -1,0 +1,293 @@
+"""Exercise the same navigation and setup flows on laptop and touch layouts."""
+
+import re
+import threading
+import unittest
+
+from playwright.sync_api import expect, sync_playwright
+
+from desktop.launcher import Handler, ThreadingHTTPServer
+
+
+class NavigationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server.host = f"127.0.0.1:{server.server_port}"
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        cls.addClassCleanup(server.server_close)
+        cls.addClassCleanup(server.shutdown)
+        cls.url = "http://" + server.host
+        pw = sync_playwright().start()
+        cls.addClassCleanup(pw.stop)
+        cls.browser = pw.chromium.launch(channel="chrome")
+        cls.addClassCleanup(cls.browser.close)
+
+    def demo(self, width=1280, height=720):
+        page = self.browser.new_page(viewport={"width": width, "height": height}, has_touch=width < 800)
+        self.addCleanup(page.close)
+        page.route("**/api", lambda route: route.fulfill(json={"offline": True, "error": "No keyboard"}))
+        page.goto(self.url)
+        page.locator("#tryDemo").click()
+        expect(page.locator("#keyboard .key")).to_have_count(66)
+        return page
+
+    def test_calibration_tracks_this_session_and_keeps_enter_safe(self):
+        page = self.demo()
+        nav = page.locator("nav [data-tab=calibration]")
+        expect(nav).to_be_in_viewport()
+        nav.click()
+        start = page.get_by_role("button", name="Start calibration")
+        expect(start).to_be_in_viewport(ratio=1)
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        start.click()
+        expect(start).to_be_enabled()
+        page.once("dialog", lambda dialog: dialog.accept())
+        start.click()
+        progress = page.get_by_role("progressbar", name="Calibration progress")
+        expect(progress).to_have_attribute("aria-valuenow", "0")
+        expect(progress).to_have_attribute("aria-valuemax", "66")
+        page.keyboard.press("Enter")
+        page.keyboard.press("Space")
+        page.keyboard.press("Control+k")
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        finish = page.get_by_role("button", name="Finish calibration")
+        expect(finish).to_be_in_viewport(ratio=1)
+        w = page.locator('.key[data-legend="W"]')
+        # Testing from left to right includes Tab before the letter rows and Enter.
+        page.keyboard.press("Tab")
+        expect(finish).to_be_focused()
+        page.keyboard.press("w")
+        page.keyboard.press("Enter")
+        expect(w).to_have_class(re.compile(r"\bcalibrated-new\b"))
+        expect(page.locator("#keyboard")).to_be_in_viewport(ratio=1)
+        page.locator("nav [data-tab=rt]").click()
+        expect(finish).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(start).to_be_enabled()
+        expect(page.locator(".calibrated-new")).to_have_count(0)
+        page.locator("nav [data-tab=rt]").click()
+        expect(page.locator("#mode")).to_be_enabled()
+
+    def test_phone_can_reach_and_try_calibration_without_a_physical_key(self):
+        page = self.demo(390, 844)
+        page.get_by_role("button", name="Calibrate keyboard").tap()
+        start = page.get_by_role("button", name="Start calibration")
+        expect(start).to_be_in_viewport(ratio=1)
+        page.once("dialog", lambda dialog: dialog.accept())
+        start.tap()
+        page.locator('.key[data-legend="A"]').tap()
+        expect(page.get_by_role("progressbar")).to_have_attribute("aria-valuenow", "1")
+        page.get_by_role("button", name="Finish calibration").tap()
+        expect(start).to_be_enabled()
+
+    def test_retrying_calibration_reads_never_replays_a_command(self):
+        page = self.demo()
+        page.evaluate("""() => {
+            const request = su66Demo.request;
+            const failures = new Set(["hw_calibration_info", "hw_calibration_status"]);
+            window.commands = [];
+            su66Demo.request = (action, data) => {
+                if (action === "hw_calibration") commands.push(data.enter);
+                if (failures.delete(action)) return {error:"No reply from keyboard"};
+                return request(action, data);
+            };
+        }""")
+        page.locator("#openCalibration").click()
+        page.get_by_role("button", name="Retry reading settings").click()
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.get_by_role("button", name="Start calibration").click()
+        retry = page.get_by_role("button", name="Retry progress check")
+        expect(retry).to_be_visible()
+        finish = page.get_by_role("button", name="Finish calibration")
+        expect(finish).to_be_enabled()
+        retry.click()
+        expect(page.get_by_role("progressbar")).to_have_attribute("aria-valuenow", "0")
+        expect(page.locator(".editor")).not_to_contain_text("No reply")
+        finish.click()
+        expect(page.get_by_role("button", name="Start calibration")).to_be_enabled()
+        self.assertEqual(page.evaluate("commands"), [True, False])
+
+    def test_search_keyboard_navigation_aliases_and_safe_destinations(self):
+        page = self.demo()
+        trigger = page.get_by_role("button", name="Search settings")
+        search = page.get_by_role("combobox", name="Search settings")
+        results = page.get_by_role("listbox", name="Search results")
+        trigger.click()
+        expect(search).to_be_focused()
+        expect(results.get_by_role("option").first).to_contain_text("Calibration")
+        search.press("ArrowDown")
+        expect(results.get_by_role("option").nth(1)).to_have_attribute("aria-selected", "true")
+        search.press("ArrowUp")
+        search.fill("xyz123")
+        expect(results.get_by_role("option")).to_have_count(0)
+        expect(page.get_by_text("No settings found")).to_be_visible()
+        search.press("Enter")
+        search.press("Escape")
+        expect(trigger).to_be_focused()
+
+        for query, destination in [
+            ("rt", "#mode"),
+            ("press distance", "#press"),
+            ("bottom deadzone", "#bottom"),
+            ("polling", "#hw-rate"),
+            ("mac", "#hw-system"),
+            ("layer assignments", "#layerReferenceTitle"),
+            ("switches", "#switchSearch"),
+            ("per key rgb", "#individualLighting"),
+            ("underglow", "#area"),
+            ("backup", "#profileFiles summary"),
+            ("SOCD", '[data-preview-title="SOCD / Snappy Tappy"]'),
+            ("reset", "#hwScope"),
+        ]:
+            with self.subTest(query=query):
+                page.keyboard.press("Control+k")
+                expect(search).to_be_focused()
+                search.fill(query)
+                search.press("Enter")
+                expect(page.locator(destination)).to_be_focused()
+                expect(page.locator(destination)).to_be_in_viewport()
+                if query == "switches":
+                    expect(page.locator("#hwSwitch")).to_be_hidden()
+                    expect(page.locator("#hwCalibrate")).to_be_in_viewport(ratio=1)
+                    keyboard = page.locator("#keyboard").bounding_box()
+                    self.assertLess(keyboard["x"] + keyboard["width"], page.locator(destination).bounding_box()["x"])
+                if query == "underglow":
+                    expect(page.locator("#area")).to_have_value("1")
+                expect(page.locator("#undo")).to_be_disabled()
+        page.keyboard.press("Control+k")
+        search.fill("calibrate")
+        search.press("Enter")
+        expect(page.get_by_role("button", name="Start calibration")).to_be_visible()
+        expect(page.locator("#hwCalibrate")).to_have_attribute("data-active", "false")
+
+    def test_search_on_touch_and_discard_guard(self):
+        page = self.demo(390, 844)
+        trigger = page.get_by_role("button", name="Search settings")
+        search = page.get_by_role("combobox", name="Search settings")
+        trigger.tap()
+        search.fill("mod tap")
+        page.get_by_role("option", name=re.compile("Mod Tap")).tap()
+        page.locator('[data-preview-title="Mod Tap"]').tap()
+        expect(page.get_by_role("button", name="Cancel")).to_be_visible()
+        trigger.tap()
+        search.fill("calibration")
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        search.press("Enter")
+        expect(page.get_by_role("button", name="Cancel")).to_be_visible()
+        expect(page.locator("#panelTitle")).to_have_text("Advanced Keys")
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+
+    def test_live_rgb_and_distance_maps_keep_the_selected_key_in_place(self):
+        page = self.demo()
+        expect(page.locator("#pauseRgb")).to_be_enabled()
+        expect(page.locator("#first")).to_be_in_viewport(ratio=1)
+        expect(page.locator("#press")).to_be_in_viewport(ratio=1)
+        w = page.locator('.key[data-legend="W"]')
+        for width in (1440, 1280, 1220, 961, 768, 390, 320):
+            page.set_viewport_size({"width": width, "height": 900})
+            start = w.bounding_box()
+            for metric in ("rapid", "actuation", "rgb"):
+                page.locator("#mapMetric").select_option(metric)
+                expect(page.locator("#profile")).to_be_enabled()
+                with self.subTest(width=width, metric=metric):
+                    self.assertAlmostEqual(w.bounding_box()["y"], start["y"], delta=1)
+                    if width > 650 and metric == "rapid":
+                        w.hover()
+                        line = page.locator("#keyPreview")
+                        expect(line).to_contain_text("Actuation")
+                        self.assertTrue(line.evaluate("el => el.scrollWidth <= el.clientWidth"))
+
+    def test_overview_groups_keys_without_changing_them(self):
+        page = self.demo()
+        rows = page.locator("#tuningGroups tr")
+        expect(rows).to_have_count(2)
+        expect(page.locator("#rgbCaption")).to_contain_text("Live RGB")
+        expect(page.locator(".key-mark[data-actuation]")).to_have_count(4)
+        expect(rows.first).to_contain_text("W, A, S, D")
+        expect(rows.first.locator("td")).to_have_text(["0.4 mm", "Continuous RT", "0.15 mm", "0.15 mm"])
+        expect(rows.last).to_contain_text("Rapid Trigger off")
+        page.locator('.key[data-legend="E"]').hover()
+        expect(rows.last).to_have_attribute("data-inspected", "")
+        rows.first.hover()
+        expect(page.locator(".key[data-scope-preview]")).to_have_count(4)
+        expect(page.locator(".key.selected")).to_have_count(1)
+        rows.first.click()
+        expect(page.locator(".key.selected")).to_have_count(4)
+        rows.last.get_by_role("button").press("Enter")
+        expect(page.locator(".key.selected")).to_have_count(62)
+        expect(page.locator("#undo")).to_be_disabled()
+        page.locator("#profile").select_option("1")
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text("All 66 keys")
+        expect(page.locator(".key-mark[data-actuation]")).to_have_count(0)
+
+    def test_phone_overview_keeps_slider_in_place_when_a_group_splits(self):
+        page = self.demo(390, 844)
+        rows = page.locator("#tuningGroups tr")
+        slider = page.locator("#first-slider")
+        slider.evaluate("el => el.scrollIntoView({block:'center'})")
+        start = slider.bounding_box()["y"]
+        slider.press("ArrowRight")
+        expect(rows).to_have_count(3)
+        expect(rows.first).to_contain_text("0.401 mm")
+        self.assertAlmostEqual(slider.bounding_box()["y"], start, delta=1)
+        expect(page.locator("#undo")).to_be_enabled()
+        page.locator("#undo").tap()
+        expect(rows).to_have_count(2)
+        rows.first.tap()
+        expect(page.locator(".key.selected")).to_have_count(4)
+
+    def test_browsing_switches_preserves_calibration_until_a_preset_is_chosen(self):
+        page = self.demo(390, 844)
+        page.locator("#searchSettings").tap()
+        search = page.get_by_role("combobox", name="Search settings")
+        search.fill("switches")
+        search.press("Enter")
+        options = page.locator(".switch-item")
+        current = page.locator("#hwSwitch")
+        expect(options.first).to_be_visible()
+        original = current.input_value()
+        options.first.press("ArrowDown")
+        expect(options.nth(1)).to_be_focused()
+        expect(current).to_have_value(original)
+        expect(page.locator(".switch-summary")).to_contain_text("Calibrated")
+        self.assertTrue(options.evaluate_all("""items => items.every(el => {
+            const sub = el.querySelector('.switch-item-sub');
+            return sub.clientHeight >= sub.scrollHeight;
+        })"""))
+        page.keyboard.press("Enter")
+        expect(page.locator(".switch-summary")).to_contain_text("Needs calibration")
+        expect(current).not_to_have_value(original)
+
+        page.locator("#searchSettings").tap()
+        search.fill("calibration")
+        search.press("Enter")
+        expect(page.locator("#calibrationStep")).to_have_text("1 key needs calibration")
+        expect(page.locator(".needs-calibration")).to_have_attribute("data-legend", "W")
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.get_by_role("button", name="Start calibration").tap()
+        page.locator('.key[data-legend="W"]').tap()
+        expect(page.locator(".needs-calibration")).to_have_count(0)
+        page.get_by_role("button", name="Finish calibration").tap()
+        expect(page.locator("#calibrationStep")).to_have_text("All 66 keys are calibrated")
+        page.get_by_role("button", name="Test keys").tap()
+        expect(page.locator("#panelTitle")).to_have_text("Input Tester")
+
+    def test_chooser_feedback_survives_automatic_connection_check(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        page.add_init_script("""window.browserUSB = {
+            supported: true,
+            pair: async () => { throw Error("No keyboard selected. Choose your SU66 Max to connect."); },
+            request: async () => ({offline:true, error:"Choose your SU66 Max to allow USB access on this computer."})
+        }""")
+        page.goto(self.url)
+        page.get_by_role("button", name="Choose keyboard").click()
+        expect(page.locator("#offlineReason")).to_contain_text("No keyboard selected")
+        expect(page.locator("#keyboard")).to_contain_text("allow USB access")
+        expect(page.locator("#offlineReason")).to_be_visible()
+        expect(page.locator("#offlineReason")).to_contain_text("No keyboard selected")
+        page.locator("#tryDemo").click()
+        page.locator("#exitDemo").click()
+        expect(page.locator("#offlineReason")).to_be_hidden()

@@ -3,15 +3,17 @@
   const node = (id) => document.getElementById(id);
   const body = document.body;
   const demoOnly = window.browserUSB?.supported === false;
+  const permissionPrompt = "Choose your SU66 Max to allow USB access on this computer.";
+  let chooserError = "";
   if (window.browserUSB) {
     node("retryConnection").hidden = demoOnly;
     node("retryConnection").textContent = "Choose keyboard";
     node("usbHelp").textContent = "Use desktop Chrome or Edge over HTTPS, or open the SU66 Max Utility launcher on Windows. If the keyboard is missing, check that the cable carries data, close other keyboard utilities and reconnect it.";
     if (demoOnly) {
       node("offlineTitle").textContent = "Try the SU66 Max";
-      node("connectInstructions").textContent = "To connect over USB, use desktop Chrome or Edge over HTTPS, or the Windows launcher. You can try the demo here.";
+      node("connectInstructions").textContent = "You can try the demo on this device. To connect over USB, use desktop Chrome or Edge over HTTPS, or the Windows launcher.";
     } else {
-      node("connectInstructions").textContent = "Plug in your SU66 Max with a USB data cable, then choose it in your browser.";
+      node("connectInstructions").textContent = "Plug in your keyboard with a USB data cable. Choose SU66 Max in the browser prompt, then click Connect.";
     }
   }
   const small = matchMedia("(max-width: 960px)");
@@ -21,6 +23,12 @@
   const sizeSelectionTools = () => { selectionTools.open = !compactTools.matches; };
   sizeSelectionTools();
   compactTools.addEventListener("change", sizeSelectionTools);
+  selectionTools.addEventListener("click", event => {
+    if (compactTools.matches && event.target.closest("button[data-key-scope]")) {
+      selectionTools.open = false;
+      selectionTools.querySelector("summary").focus({preventScroll:true});
+    }
+  });
   const nav = document.querySelector("nav[aria-label='Keyboard configuration']");
   const menuButton = node("expandNav");
   const sidebar = node("sidebar");
@@ -34,6 +42,7 @@
     if (small.matches) {
       body.classList.toggle("menu-open", show);
       node("menuShade").hidden = !show;
+      interfaceMotion.menu(sidebar, node("menuShade"), show);
     } else {
       body.classList.toggle("nav-collapsed", !show);
     }
@@ -64,6 +73,7 @@
       button.disabled = !board;
     }
     const multiple = bulkTab();
+    node("openCalibration").hidden = !["quick", "tuning", "rt", "tester", "device"].includes(active);
     body.dataset.lightingScope = lightingPaint ? "individual" : "effects";
     document.querySelector(".selection").hidden = !board || !multiple;
     node("profileSlots").hidden = !board || active !== "profiles";
@@ -74,10 +84,12 @@
     if (!multiple || !touch.matches) node("touchSelect").setAttribute("aria-pressed", "false");
     const additive = node("touchSelect").getAttribute("aria-pressed") === "true";
     selectionTools.querySelector("summary").textContent = additive ? "Multi-select on" : "Selection tools";
-    node("stageLabel").textContent = active === "lighting" && !lightingPaint ? "Key backlight" : multiple && touch.matches
+    node("stageLabel").textContent = active === "calibration" || calibrating() ? "Calibration applies to all keys"
+      : active === "lighting" && !lightingPaint ? "" : multiple && touch.matches
       ? (additive ? "Tap keys to add or remove them" : "Tap a key to edit it")
-      : multiple ? "Drag to select keys"
-      : (active === "tester" ? "Press any key to test live travel" : "Choose a key to edit its assignment");
+      : multiple ? "Drag to select keys. Hold Ctrl or Shift to add more."
+      : active === "tester" ? (window.su66Demo?.active ? "Press a key to simulate its travel" : "Press a key to see its travel and actuation")
+      : "Choose a key to edit its assignment";
   }
 
   let renderedProfiles;
@@ -87,11 +99,13 @@
     body.dataset.connection = board ? "online" : offline ? "offline" : "connecting";
     nav.querySelector('[data-tab="gamepad"]').hidden = !board?.gamepad;
     node("offlinePanel").hidden = Boolean(board);
+    if (board) chooserError = "";
     if (offline) {
-      const message = node("keyboard").textContent.trim();
+      const reason = node("keyboard").textContent.trim();
+      const message = reason === permissionPrompt && chooserError ? chooserError : reason;
       node("offlineReason").hidden = demoOnly || [
         "Waiting for the SU66 Max. Connect it with a USB data cable.",
-        "Choose your SU66 Max to allow USB access on this computer.",
+        permissionPrompt,
       ].includes(message) && !node("retryConnection").disabled;
       if (node("offlineReason").textContent !== message) node("offlineReason").textContent = message;
       body.classList.remove("menu-open");
@@ -180,6 +194,7 @@
     node("offlineReason").hidden = false;
     try {
       if (window.browserUSB) {
+        chooserError = "";
         button.textContent = "Choosing keyboard…";
         node("offlineReason").textContent = "Select the SU66 Max in your browser's USB dialog.";
         await window.browserUSB.pair();
@@ -189,6 +204,7 @@
       if (busy) await activeJob;
       if (!board) await connect();
     } catch (error) {
+      if (window.browserUSB) chooserError = error.message;
       offline(error.message);
     } finally {
       button.disabled = false;
@@ -211,6 +227,7 @@
   small.addEventListener("change", () => {
     body.classList.remove("menu-open");
     node("menuShade").hidden = true;
+    interfaceMotion.menu(sidebar, node("menuShade"), false);
     menuButton.setAttribute(
       "aria-expanded",
       String(!small.matches && !body.classList.contains("nav-collapsed")),
@@ -218,7 +235,10 @@
   });
 
   nav.addEventListener("click", (e) => {
-    if (small.matches && e.target.closest("[data-tab]")) closeMenu();
+    if (small.matches && e.target.closest("[data-tab]")) {
+      closeMenu();
+      if (calibrating()) node("hwCalibrate").focus();
+    }
   });
   document.addEventListener("keydown", (e) => {
     if (!body.classList.contains("menu-open")) return;

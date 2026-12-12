@@ -203,7 +203,7 @@ const advancedBadges = ["", "DKS", "MPT", "MT", "TGL", "END", "SOCD", "RS"];
 const advancedGuides = {
   1: "Assign up to four outputs across one press and release. Choose the depth for each tap and use the Hold boxes to keep an output active between points.",
   2: "Trigger up to three outputs in order as the key crosses each depth.",
-  3: "Tap for one output, such as Esc. Hold past the threshold for a modifier, such as Ctrl.",
+  3: "Tap for one key and hold for another. For example, tap for Esc and hold for Ctrl.",
   4: "Press once to hold the output. Press again to release it.",
   5: "Send one output on press and another on release.",
   6: "Pair two keys, such as A and D. Choose which one registers when both are held.",
@@ -223,17 +223,36 @@ const macroModeHelp = [
   "Repeat while held. Release to stop.",
   "Repeat while held. Release to stop after this cycle.",
 ];
+function bindingPreview(pos, cfg) {
+  const partner = board.keys.find(entry => posId(entry) === cfg.partner?.join("-"));
+  const positions = partner ? [pos, posId(partner)] : [pos];
+  const detail = [advancedModes[cfg.mode] || "Firmware binding"];
+  if (partner) detail.push("Paired with " + physical(partner));
+  const outputs = cfg.codes?.filter(Boolean).map(code => label(code));
+  if (outputs?.length) detail.push("Outputs " + [...new Set(outputs)].join(", "));
+  return {positions: positions.join(" "), detail: detail.join("\n")};
+}
 function paintAdvancedBadges() {
   if (tab !== "advanced" || !advancedSnapshot?.bindings) return;
   for (const cap of $("keyboard").querySelectorAll(".key")) {
-    const raw = advancedSnapshot.bindings[cap.dataset.pos];
-    const mode = raw ? parseInt(raw.slice(0, 2), 16) : 0;
-    const badge = advancedBadges[mode];
+    const pos = cap.dataset.pos;
+    const raw = advancedSnapshot.bindings[pos];
+    const cfg = raw ? decodeBinding(raw) : {mode: 0};
+    const badge = advancedBadges[cfg.mode];
     if (badge) cap.dataset.advBadge = badge;
     else cap.removeAttribute("data-adv-badge");
+    if (cfg.mode) {
+      const preview = bindingPreview(pos, cfg);
+      cap.dataset.advancedDetail = preview.detail;
+      cap.dataset.advancedPositions = preview.positions;
+    } else {
+      delete cap.dataset.advancedDetail;
+      delete cap.dataset.advancedPositions;
+    }
   }
 }
 function showAdvanced() {
+  clearKeyPreview();
   const cfg = advancedBinding;
   paintAdvancedBadges();
   $("fields").replaceChildren();
@@ -250,22 +269,16 @@ function showAdvanced() {
     ($("edit-binding") || $("fields").querySelector(".binding-choice"))?.focus({preventScroll:true});
   }
   if (cfg.mode === 0) {
-    const descriptions = [
-      "", "Assign up to 4 outputs across shallow/deep press and release stages (e.g., walk + sprint).",
-      "Fire up to 3 separate outputs as you press deeper through 3 thresholds.",
-      "Send one key on a quick tap and a different key (like a modifier) when held.",
-      "Press once to hold a key continuously; press again to release it.",
-      "Trigger one output on press and another output on release/rebound.",
-      "Resolve opposing movement keys (A/D): last-input Snappy Tappy or Neutral.",
-      "Continuously output whichever of two keys is pressed deeper (Rappy Snappy).",
-    ];
     const index = hwNode("div", $("fields"), undefined, "advanced-index");
     const choices = hwNode("section", index);
     hwHeading(choices, "Add a binding to " + label(key[2]));
     for (const [mode, name] of modes.slice(1)) {
       const button = hwButton(choices, name, () => chooseMode(mode));
       button.className = "binding-choice";
-      hwNode("small", button, descriptions[mode]);
+      hwNode("small", button, mode === 1 ? "Set up to four actions at different points on the way down and up." : advancedGuides[mode]);
+      button.dataset.previewTitle = name;
+      button.dataset.previewDetail = "Adds a binding to " + physical();
+      button.dataset.previewPositions = posId(key);
     }
     const configured = hwNode("section", index);
     hwHeading(configured, "Configured keys");
@@ -276,6 +289,10 @@ function showAdvanced() {
       const button = hwButton(configured, label(position[2]), () => selectSet([position]));
       button.className = "binding-choice";
       hwNode("small", button, advancedModes[mode] || "Firmware binding");
+      const preview = bindingPreview(posId(position), decodeBinding(raw));
+      button.dataset.previewTitle = physical(position);
+      button.dataset.previewDetail = preview.detail;
+      button.dataset.previewPositions = preview.positions;
     }
     if (!configured.querySelector("button")) hwNode("p", configured, "This profile has no advanced bindings.", "hint");
     return;
@@ -515,7 +532,7 @@ function showMacro() {
   memBar.setAttribute("aria-valuemax", "100");
   memBar.setAttribute("aria-valuenow", String(memPct));
   const memFill = hwNode("div", memBar, undefined, "macro-memory-fill");
-  memFill.style.width = memPct + "%";
+  interfaceMotion.progress(memFill, memPct / 100);
   hwNode("h3", root, "Sequence", "sequence-title");
   const tools = hwNode("div", root, undefined, "macro-actions");
   editorButton(

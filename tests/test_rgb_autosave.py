@@ -73,7 +73,7 @@ class RGBEditorTests(unittest.TestCase):
             expect(page.locator("#rgbCaption")).to_contain_text("last lighting frame")
             expect(page.get_by_role("button",name="Waiting for RGB")).to_be_disabled()
             emit_frames = True
-            expect(page.locator("#rgbCaption")).to_contain_text("live backlight")
+            expect(page.get_by_role("button", name="Pause preview", exact=True)).to_be_enabled()
             page.get_by_role("button",name="Pause preview").click()
             held = cap.evaluate("e=>e.style.getPropertyValue('--key-rgb')")
             page.wait_for_timeout(120)
@@ -186,7 +186,7 @@ class RGBEditorTests(unittest.TestCase):
             expect(page.locator(".selection")).to_be_hidden()
             expect(page.locator("#pauseRgb")).to_be_visible()
             expect(page.locator("#brightness")).to_be_in_viewport()
-            expect(page.locator("#mapTools fieldset")).to_be_hidden()
+            expect(page.locator("#mapMetric")).to_be_hidden()
             self.assertTrue(page.locator("#keyboard").evaluate("board => board.inert"))
             page.get_by_role("button", name="Per-key colors", exact=True).click()
             expect(page.locator("#hwPaintColor")).to_be_visible()

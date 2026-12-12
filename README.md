@@ -5,7 +5,7 @@ Set the actuation depth of a single key, tune Rapid Trigger, or change an onboar
 
 **[Open the live configurator](https://su66-max-utility.vercel.app/)** · [Verified hardware and feature coverage](docs/Feature%20coverage.md)
 
-![Quick Settings in the SU66 Max demo, with W selected and its presets below the keyboard](docs/images/quick-settings.png)
+![Quick Settings showing the live RGB keyboard, the distances for WASD and the other 62 keys, and the controls for W](docs/images/quick-settings.png)
 
 ## Why I built it
 
@@ -22,13 +22,36 @@ This is an independent project for that board.
 1. Plug the **SU66 Max** into a USB data port and open the live configurator in a current desktop Chrome or Edge browser.
 2. Click **Choose keyboard**, select **SU66 Max** in the browser prompt, then click **Connect**.
 3. Pick an onboard profile in the top bar, open **Quick Settings**, and click a key on the map.
-4. Under **First actuation**, enter the distance you want and press Enter, or move the slider and release it.
+4. In **Actuation Point**, enter a distance and press Enter, or move the slider and release it.
    **Saved to keyboard** confirms the edit.
 
 If the chooser is empty, check the cable and close other keyboard utilities that have the device open.
 Compatibility with the original **SU66 (non-Max)** is unverified.
+
+### Find a setting
+
+Click **Search settings** in the toolbar or press **Ctrl+K** (**⌘K** on Mac).
+Try `calibrate`, `RT`, `dead zone`, `SOCD` or `backup`.
+Use the arrow keys and Enter to open a result, or Escape to go back.
+The [search results](docs/images/search.png) cover both **Keyboard** and **Settings**.
+Opening a result takes you to that screen or control without applying a new value.
+
+### Check calibration
+
+Choose **Calibrate keyboard** in Quick Settings or open **Calibration** under **Setup & testing**.
+The map marks keys that need calibration in amber, including keys whose switch preset has changed.
+
+1. Release every key, choose **Start calibration** and confirm.
+2. Fully press and release each installed key.
+   The [progress display](docs/images/calibration.png) counts green keys for this session and lists previously saved calibration separately.
+3. Choose **Finish calibration** when you’re done.
+   Use **Test keys** to check the result in Input Tester.
+
+### Try the demo
+
 Choose **Try a demo keyboard** to edit a simulated SU66 Max without plugging one in.
 The demo starts fresh each time you open it.
+You can tap the keys on the map to try calibration.
 In the **Key travel** panel, drag down on the demo switch to press it partway.
 Ease back up to find the release point, then press down again to see Rapid Trigger register another press on the travel graph.
 
@@ -38,6 +61,12 @@ Close the preview and choose a preset in the editor to save it to the selected k
 
 ## On the keyboard
 
+**Overview.**
+Quick Settings shows live RGB and groups keys that share the same actuation, trigger mode and active re-press and release distances.
+In the demo, W, A, S and D register at 0.4 mm and the other 62 keys register at 1.5 mm.
+Hover over a row to find its keys on the keyboard, or select the row to edit those keys together.
+When most keys use the same settings, the larger map shows the actuation depth on the keys that differ.
+
 **Actuation and Rapid Trigger.**
 To tune your movement keys together, click **WASD** below the map in Quick Settings.
 The **Applies to** label shows which keys you’re editing.
@@ -45,13 +74,14 @@ If their actuation distances differ, the field shows **Mixed** and the current r
 Entering a distance applies it to every selected key.
 Undo and Redo name the last edit for the active profile and show the result in the toolbar.
 
-Switch the map from **Live RGB** to **Actuation** to see how far each key travels before it registers.
+Choose **Actuation** from the **View** menu to compare the press depth across the keyboard.
 Click a key and choose **Select matching** to select the other keys with the same setting.
 On the **Re-press + release** map, the top-left number is the re-press distance in millimeters.
 A second number at the bottom right appears when the release distance differs.
+Gray keys have Rapid Trigger turned off.
 Turn on **Separate press and release** to edit the two distances independently.
 
-![Rapid Trigger editor showing per-key distances on the physical layout, sensitivity controls and a live key-travel trace](docs/images/rapid-trigger.png)
+![Rapid Trigger in the demo, with WASD enabled and a simulated key press on the travel graph](docs/images/rapid-trigger.png)
 
 **Profiles and shortcuts.**
 The chord beside the profile picker comes from the active onboard keymap.
@@ -69,7 +99,7 @@ On firmware `0.1.3.0`, colors painted onto individual keys or strip LEDs are sha
 **Other controls.**
 Remap covers the base layer and three Fn layers.
 Advanced Keys includes Mod Tap, Dynamic Keystroke, SOCD and Rapid Switch.
-There are also 16 macro slots, switch selection and calibration, profile-file import and export, and a handoff to SparkLink for firmware updates.
+There are also 16 macro slots, switch selection, profile-file import and export, and a handoff to SparkLink for firmware updates.
 The coverage notes identify which functions were exercised on hardware. [Feature coverage](docs/Feature%20coverage.md)
 
 ## How the app talks to the SU66 Max

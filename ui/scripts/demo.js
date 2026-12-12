@@ -134,7 +134,7 @@ window.su66Demo = (() => {
       shake: 1,
       sleep: 5,
       calibrating: false,
-      calStatus: Object.fromEntries(LAYOUT.map(([r, c]) => [posKey(r, c), 1])),
+      calStatus: {},
       sharedCustom: { 0: {}, 1: {} },
       profiles: [
         makeProfile("FPS Competitive", 0),
@@ -156,7 +156,14 @@ window.su66Demo = (() => {
       e.preventDefault();
     }
     const code = typeof codeToHidUsage === "function" ? codeToHidUsage(e.code) : null;
-    if (code != null) heldCodes.add(code);
+    if (code != null) {
+      heldCodes.add(code);
+      // A quick tap can begin and end between calibration polls.
+      if (state.calibrating) {
+        const entry = LAYOUT.find(([, c, usage]) => usage === code && (usage !== 44 || c === 6));
+        if (entry) state.calStatus[posKey(...entry)] = 2;
+      }
+    }
   }
   function onKeyUp(e) {
     if (!active) return;
@@ -209,7 +216,6 @@ window.su66Demo = (() => {
           phys.anchor = sensed;
         }
       }
-      if (state.calibrating && phys.depth >= max - 200) state.calStatus[id] = 2;
       scan[id] = [Math.round(phys.depth), phys.pressed];
     }
     return scan;
@@ -449,12 +455,17 @@ window.su66Demo = (() => {
       buf.set(fromHex(data.preset), 21);
       buf[20] = 0;
       prof.tuning[id] = toHex(buf);
-      state.calStatus[id] = 0;
       return Promise.resolve({ value: true });
+    }
+    if (action === "hw_calibration_info") {
+      const uncalibrated = Object.keys(prof.tuning).filter(id => !fromHex(prof.tuning[id])[20]);
+      return Promise.resolve({ value: { calibrating: state.calibrating, uncalibrated } });
     }
     if (action === "hw_calibration") {
       state.calibrating = Boolean(data.enter);
-      if (!state.calibrating) {
+      if (state.calibrating) {
+        for (const id of Object.keys(prof.tuning)) state.calStatus[id] = Number(Boolean(fromHex(prof.tuning[id])[20]));
+      } else {
         for (const [r, c] of LAYOUT) {
           const id = posKey(r, c);
           if (state.calStatus[id] === 2) {
@@ -597,6 +608,7 @@ window.su66Demo = (() => {
 
   return {
     get active() { return active; },
+    calibrateKey(id) { if (active && state.calibrating) state.calStatus[id] = 2; },
     setPress(id, depth) { simulatedPress = active && id ? {id, depth} : null; },
     start() {
       initState();

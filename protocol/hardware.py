@@ -435,6 +435,15 @@ def dispatch(board, action, data):
             if actual[4:27] != desired[4:27]:
                 raise ValueError("The board did not confirm this switch preset.")
         return True
+    if action == "hw_calibration_info":
+        if getattr(board, "_calibration_session", None) == board.session:
+            return {"calibrating": True}
+        return {
+            "calibrating": False,
+            "uncalibrated": [
+                f"{r}-{c}" for r, c in board.keys if not board.packet([4, 1, r, c])[20]
+            ],
+        }
     if action == "hw_calibration":
         enter = data["enter"]
         if type(enter) is not bool:

@@ -1,3 +1,7 @@
+Both editions include GSAP 3.15.1 from the official npm distribution.
+Copyright 2026 GreenSock. Terms: https://gsap.com/standard-license/
+Source: https://github.com/greensock/GSAP
+
 The browser edition includes Pyodide 0.29.3 under the Mozilla Public License 2.0.
 Pyodide source: https://github.com/pyodide/pyodide/tree/0.29.3
 License: https://mozilla.org/MPL/2.0/

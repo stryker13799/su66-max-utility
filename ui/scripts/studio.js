@@ -121,6 +121,7 @@ const titles = {
   advanced: "Advanced Keys",
   macros: "Macros",
   device: "General settings",
+  calibration: "Calibration",
   switches: "Switch selector",
   polling: "Polling rate diagnostics",
   updates: "Updates",
@@ -145,7 +146,8 @@ let layer = 0,
   lastFrame = 0;
 const keyTabs = new Set(["quick", "tuning", "rt", "remap", "advanced"]);
 const bulkTab = () =>
-  ["quick", "tuning", "rt", "remap", "switches"].includes(tab) || (tab === "lighting" && area === 0 && lightingPaint);
+  ["quick", "tuning", "rt", "remap"].includes(tab) || (tab === "switches" && !calibrating()) ||
+  (tab === "lighting" && area === 0 && lightingPaint);
 const posId = (k) => k[0] + "-" + k[1];
 const selectedKeys = () => board?.keys.filter((k) => selection.has(posId(k))) || [];
 const profileLabel = (i) => {
@@ -350,22 +352,27 @@ function syncControls() {
   }
   $("apply").disabled = busy || !board || !changed() || !editorValid();
   $("reviewRecovery").disabled = busy || !board || changed();
-  $("profile").disabled = busy || !board;
-  $("profileShortcut").disabled = busy || !board;
+  $("profile").disabled = busy || !board || calibrating();
+  $("profileShortcut").disabled = busy || !board || calibrating();
   for (const slot of $("profileSlots").querySelectorAll("button")) slot.setAttribute("aria-disabled", String(busy || !board));
   $("chooseKey").disabled = busy || !board;
   $("fields").inert = busy || !board;
   $("quickHardware").inert = busy || !board;
   syncBoardSize();
+  if (busy || !board) clearKeyPreview(true);
+  else if (keyPreview) renderKeyPreview();
+  updateSelectedKeyDetail();
   $("remapLayers").inert = busy || !board;
   $("layerReference").inert = busy || !board;
   $("mapTools").inert = busy || !board;
+  $("tuningOverview").inert = busy || !board;
   $("matchKeys").disabled = busy || !board || !selection.size || !keyMapRecords || mapControl.value === "rgb";
   document.querySelector("nav").inert = busy || !board;
   $("apply").hidden = !saveError || !changed();
   for (const id of ["selectAll", "selectWasd", "selectMods", "selectArrows", "invertSelection", "clearSelection"])
     if ($(id)) $(id).disabled = busy || !board || !bulkTab();
-  if ($("reload")) $("reload").disabled = busy || !board;
+  $("reload").disabled = busy || !board || calibrating();
+  $("searchSettings").disabled = !board || calibrating();
   for (const [id, items, verb] of [
     ["undo", undoLog, "Undo"],
     ["redo", redoLog, "Redo"],
@@ -373,7 +380,7 @@ function syncControls() {
     const button = $(id);
     const entry = items.at(-1);
     const available = board && entry?.slot === board.profile;
-    button.disabled = busy || changed() || !available;
+    button.disabled = busy || changed() || !available || calibrating();
     const description = available ? verb + " " + historyDescription(entry, id === "undo") : verb + " profile edit";
     button.title = description;
     button.setAttribute("aria-label", description);
@@ -558,6 +565,7 @@ function recoveryScope(shortcut) {
   return lines.join("\n");
 }
 function offline(message) {
+  interfaceMotion.stopGallery();
   const shortcut = $("shortcutDialog").open &&
     (!$("shortcutSave").disabled || $("shortcutDialog").querySelector('form[method="dialog"] button').disabled);
   if (board && !window.su66Demo?.active && (changed() || saving || saveError || pendingHistory || !recordingHistory || shortcut || clearingOverrideZone)) {
@@ -589,6 +597,7 @@ function offline(message) {
   resetTesterStats();
   externalProfile = null;
   if ($("shortcutDialog").open) $("shortcutDialog").close();
+  if ($("settingsSearch").open) $("settingsSearch").close();
   keyMapRecords = null;
   quickState = null;
   brightnessPreview = null;
@@ -698,7 +707,7 @@ async function job(task) {
   if (busy) return;
   const focused = document.activeElement;
   const focusTab = tab;
-  const refocus = focused?.closest("#keyboard, #fields, #mapTools, #remapLayers, #quickHardware");
+  const refocus = focused?.closest("#keyboard, #fields, #mapTools, #tuningOverview, #remapLayers, #quickHardware");
   const navTarget = focused?.closest("nav [data-tab]");
   const historyButton = focused?.matches("#undo, #redo");
   busy = true;
@@ -762,14 +771,24 @@ function layout() {
       const legend = document.createElement("span");
       legend.className = "key-legend";
       legend.textContent = text;
-      button.append(legend);
-      button.title = text + " · row " + row + ", column " + col;
+      const mark = document.createElement("span");
+      mark.className = "key-mark";
+      mark.setAttribute("aria-hidden", "true");
+      mark.append(document.createElement("span"), document.createElement("span"));
+      button.append(legend, mark);
       button.dataset.legend = text;
       button.dataset.pos = row + "-" + col;
       const rgb = rgbFrames[0]?.colors[button.dataset.pos];
       if (rgb) button.style.setProperty("--key-rgb",rgb);
       picker.add(new Option(text, button.dataset.pos));
       button.onclick = (event) => {
+        if (tab === "calibration" || calibrating()) {
+          if (window.su66Demo?.active) window.su66Demo.calibrateKey(button.dataset.pos);
+          key = entry;
+          selection = new Set([posId(key)]);
+          highlight();
+          return;
+        }
         if (event.detail === 2 && tuningViews.has(tab) && mapControl.value !== "rgb") {
           selectMatching(button.dataset.pos);
           return;
@@ -850,6 +869,10 @@ function highlight() {
     b.classList.remove("pressed", "live-active", "live-pressed");
     b.style.removeProperty("--live-depth");
     if (tab !== "tester") b.classList.remove("tested");
+    if (tab !== "calibration" && !calibrating()) {
+      b.classList.remove("needs-calibration", "calibrated-new");
+      b.removeAttribute("aria-description");
+    }
     if (tab !== "advanced") b.removeAttribute("data-adv-badge");
     const mapped = layerMap[b.dataset.pos];
     const remapped = tab === "remap" && mapped && mapped[0] !== mapped[1];
@@ -860,11 +883,12 @@ function highlight() {
       const space = mapped[0] === 44 && b.dataset.legend.startsWith("Space");
       b.firstElementChild.textContent = layer || space ? b.dataset.legend : assignment;
       if (layer && mapped[0] !== 1) b.dataset.layerAction = assignment.replace(/^Activate profile /, "Profile ");
-      b.title = b.dataset.legend + " mapped to " + assignment + (remapped ? " (factory: " + label(mapped[1]) + ")" : "");
-      b.setAttribute("aria-label", b.title);
+      b.setAttribute("aria-label", b.dataset.legend + " mapped to " + assignment + (remapped ? " (factory: " + label(mapped[1]) + ")" : ""));
+      b.removeAttribute("title");
     } else {
       b.firstElementChild.textContent = b.dataset.legend;
-      b.title = b.dataset.legend;
+      if (keyTabs.has(tab) || tab === "lighting") b.removeAttribute("title");
+      else b.title = b.dataset.legend;
     }
     const shortLegend = overviewLegends[b.firstElementChild.textContent];
     if (shortLegend) b.firstElementChild.dataset.compact = shortLegend;
@@ -891,10 +915,13 @@ function clearRgbFrames() {
   rgbFrames.fill(null);
   clearTimeout(rgbFreshnessTimer);
   rgbFreshnessTimer = 0;
-  for (const cap of $("keyboard").querySelectorAll(".key")) cap.style.removeProperty("--key-rgb");
-  for (const pixel of document.querySelectorAll("#hwStrip i")) {
-    delete pixel.dataset.rgb;
-    pixel.style.removeProperty("background-color");
+  const keyboard = $("keyboard"), strip = $("hwStrip");
+  interfaceMotion.settleRgb(keyboard);
+  if (strip) interfaceMotion.settleRgb(strip);
+  for (const element of document.querySelectorAll("#keyboard .key, #hwStrip i")) {
+    delete element.dataset.rgb;
+    element.style.removeProperty("--key-rgb");
+    element.style.removeProperty("--rgb-before");
   }
   updateRgbCaption();
 }
@@ -912,7 +939,13 @@ function updateRgbCaption() {
   else if (!frame) text = "Waiting for keyboard lighting.";
   else if (waiting) text = "Showing the last lighting frame from your keyboard.";
   else if (tab === "lighting" && area === 1) text = "Receiving live lighting from your keyboard.";
-  else text = "Colors show the keyboard’s live backlight.";
+  else if (tab === "lighting") text = "Key backlight";
+  else if (tab === "quick" && quickState) {
+    const [power, effect, brightness] = quickState.base;
+    const name = hasEffectSamples(0) && observedEffects[effect] || effectName(effect, 0);
+    text = power ? "Live RGB · " + name + " · " + brightness + "% brightness" : "Backlight off";
+  } else if (tuningViews.has(tab)) text = window.su66Demo?.active ? "Live RGB" : "Live RGB · Edits save automatically.";
+  else text = "";
   if (caption.textContent !== text) caption.textContent = text;
 }
 function checkRgbFrameAge() {
@@ -932,7 +965,11 @@ function receivedRgbFrame(zone, colors) {
 }
 function toggleRgbPreview() {
   rgbPaused = !rgbPaused;
-  if (!rgbPaused) for (const frame of rgbFrames) if (frame) frame.time = -Infinity;
+  if (rgbPaused) {
+    interfaceMotion.settleRgb($("keyboard"));
+    const strip = $("hwStrip");
+    if (strip) interfaceMotion.settleRgb(strip);
+  } else for (const frame of rgbFrames) if (frame) frame.time = -Infinity;
   drawKeyMap();
 }
 $("pauseRgb").onclick = toggleRgbPreview;
@@ -951,7 +988,7 @@ function renderInterface() {
   hwNode("p", box, "Saved in this browser on this computer.", "hint");
   for (const [key, label, choices] of [
     ["startup", "Open the utility on", ["quick","profiles","lighting","tuning","rt"].map(id => [id, titles[id]])],
-    ["quickMap", "Default Quick Settings map", [...mapControl].map(input => [input.value, input.parentElement.textContent.trim()])],
+    ["quickMap", "Default Quick Settings map", [...mapControl.options].map(option => [option.value, option.text])],
   ]) {
     const control = hwSelect(box, label, key, choices, readPreference(key, choices.map(([id]) => id)));
     control.onchange = () => {
@@ -962,14 +999,14 @@ function renderInterface() {
     };
   }
 }
-const mapControl = $("mapTools").elements.namedItem("mapMetric");
+const mapControl = $("mapMetric");
 const narrowBoard = matchMedia("(max-width: 650px)");
-const fittedViews = new Set(["quick", "tester", "lighting"]);
+const fittedViews = new Set(["quick", "tuning", "rt", "tester", "lighting", "remap", "advanced", "switches", "calibration"]);
 function boardSizeView() {
   return tab === "lighting" && lightingPaint ? "per-key-colors" : tab;
 }
 function syncBoardSize() {
-  const available = board && narrowBoard.matches && (keyTabs.has(tab) || ["lighting","tester","switches"].includes(tab));
+  const available = board && narrowBoard.matches && (keyTabs.has(tab) || ["lighting","tester","switches","calibration"].includes(tab));
   const fit = available && fittedViews.has(boardSizeView());
   const button = $("quickBoardSize");
   button.hidden = !available;
@@ -993,21 +1030,255 @@ narrowBoard.addEventListener("change", () => {
   window.refreshShell?.();
 });
 if (tuningViews.has(tab)) mapControl.value = tab === "quick" ? quickMapPreference() : tab === "rt" ? "rapid" : "actuation";
-const mobileMap = $("mobileMapMetric");
-for (const radio of mapControl)
-  mobileMap.add(new Option(radio.parentElement.textContent.trim(),radio.value));
-mobileMap.onchange = () => { mapControl.value = mobileMap.value; };
 const mapMetrics = {
   actuation: "Actuation",
   press: "Re-press",
   release: "Release",
 };
 const mapHints = {
-  actuation: "Depth where a press registers",
-  rapid: "Re-press at top left, release at bottom right when different",
-  press: "Re-press distance for each key",
-  release: "Release distance for each key",
+  actuation: "Depth where a press registers (mm). Bars show the fraction of full key travel.",
+  rapid: "Re-press (mm) at top left, release at bottom right if different. Gray keys have RT off.",
+  press: "Re-press distance (mm). Gray keys have RT off.",
+  release: "Release distance (mm). Gray keys have RT off.",
 };
+const keyReadout = $("keyPreview");
+const touchKeyDetail = matchMedia("(any-pointer: coarse)");
+const scopeSelector = "[data-key-scope], [data-preview-positions], #keyboard .key";
+let keyPreview = null, previewTimer = 0, leavePreviewTimer = 0, previewTouch = false;
+const firstActuationDepth = (settings) => settings.mode ? settings.first : settings.actuation;
+function tuningKeyData(pos, saved) {
+  if (!saved) {
+    const raw = keyMapRecords?.[pos];
+    if (!raw) return null;
+    saved = parseTravelRecord(raw);
+  }
+  if (!selection.has(pos)) return saved;
+  const values = {...saved};
+  for (const [name, value] of Object.entries(draft)) {
+    if (Number.isInteger(value) && Object.hasOwn(values, name)) values[name] = value;
+  }
+  return values;
+}
+function inspectKey(cap) {
+  const pos = cap.dataset.pos;
+  const title = cap.dataset.legend;
+  if (tuningViews.has(tab)) {
+    const values = tuningKeyData(pos);
+    if (!values) return null;
+    if (!values.max) return {title, detail: "No travel range configured", positions: []};
+    const actuation = formatTravelDistance(firstActuationDepth(values));
+    const rapid = values.mode === 2 ? "Interval RT" : "RT";
+    const press = formatTravelDistance(values.press), release = formatTravelDistance(values.release);
+    const trigger = values.mode ? rapid + " " + (press === release ? press : press + "/" + release) + " mm" : "RT off";
+    const deadZones = tab === "tuning" ? " · Dead zones " + formatTravelDistance(values.top) + "/" + formatTravelDistance(values.bottom) + " mm" : "";
+    return {title, detail: "Actuation " + actuation + " mm · " + trigger + deadZones, positions: []};
+  }
+  if (tab === "remap") {
+    const mapping = layerMap[pos];
+    if (!mapping) return null;
+    const [saved, factory] = mapping;
+    const assigned = selection.has(pos) ? draft.code ?? saved : saved;
+    const layerName = layer ? "Fn " + layer : "Base";
+    let detail = layerName + " · " + label(assigned);
+    if (assigned === 0) detail += " · No input";
+    if (assigned !== factory) detail += " · Factory " + label(factory);
+    return {title, detail, positions: []};
+  }
+  if (tab === "advanced") {
+    return {title, detail: cap.dataset.advancedDetail || "No advanced binding", positions: cap.dataset.advancedPositions?.split(" ") || []};
+  }
+  if (tab === "lighting" && area === 0 && lightingPaint) {
+    const color = currentRgbFrame()?.colors[pos];
+    return {title, detail: color ? "Preview color · " + color.toUpperCase() : "Individual key lighting", positions: []};
+  }
+  return null;
+}
+function tuningScope(source, scope) {
+  const title = (source.querySelector("label") || source).firstChild.textContent;
+  const positions = [...selection];
+  const active = positions.filter(pos => {
+    const mode = tuningKeyData(pos)?.mode;
+    if (scope === "actuation") return mode === 0;
+    if (["first", "press", "release", "rapid-card"].includes(scope)) return Boolean(mode);
+    return true;
+  });
+  const saved = historyKeyNames(positions);
+  let detail = "Applies to " + saved;
+  if (scope === "activation-card") detail = "Depth in mm";
+  else if (scope === "rapid-card") {
+    detail = "Re-press / release in mm";
+  }
+  else if (active.length !== positions.length) {
+    detail = active.length ? "Active on " + historyKeyNames(active) + ". Saved for " + saved + "."
+      : (scope === "actuation" ? "Used in Fixed actuation mode. " : "Rapid Trigger is off. ") + "Saved for " + saved + ".";
+  }
+  const values = new Map();
+  const card = scope.endsWith("-card");
+  if (scope !== "mode") {
+    for (const pos of card ? Object.keys(keyMapRecords || {}) : active) {
+      const keyData = tuningKeyData(pos);
+      if (!keyData?.max || (scope === "rapid-card" && !keyData.mode)) continue;
+      const id = scope === "rapid-card" ? "press" : scope;
+      const value = formatTravelDistance(scope === "activation-card" ? firstActuationDepth(keyData) : keyData[id]);
+      const paired = id === "press" && (scope === "rapid-card" || !$("splitSensitivity")?.checked);
+      values.set(pos, paired && keyData.press !== keyData.release ? [value, formatTravelDistance(keyData.release)] : [value]);
+    }
+  }
+  const metric = card ? (scope === "activation-card" ? "actuation" : "rapid") : null;
+  return {title, detail, positions: active, stored: scope === "rapid-card" ? [] : positions.filter(pos => !active.includes(pos)), values, metric};
+}
+function previewContent(source) {
+  if (!board || busy || source.closest("[inert]") || source.matches(":disabled")) return null;
+  if (source.matches(".key")) return inspectKey(source);
+  if (source.dataset.previewPositions) {
+    return {title: source.dataset.previewTitle || source.firstElementChild.textContent, detail: source.dataset.previewDetail || source.lastElementChild.textContent, positions: source.dataset.previewPositions.split(" ")};
+  }
+  const scope = source.dataset.keyScope;
+  if (Object.hasOwn(selectionTools, scope)) {
+    const positions = selectionTools[scope]().map(posId);
+    const detail = positions.length ? (scope === "clearSelection" ? "Deselects " : "Selects ") + historyKeyNames(positions) : "No keys to select";
+    return {title: source.textContent, detail, positions};
+  }
+  if (scope === "preset") {
+    const verb = source.hasAttribute("aria-current") ? "Already matches " : "Applies to ";
+    return {title: source.firstElementChild.textContent, detail: verb + historyKeyNames(selection), positions: [...selection]};
+  }
+  return tuningViews.has(tab) && selection.size ? tuningScope(source, scope) : null;
+}
+function showKeyDetail({title, detail}) {
+  const line = detail.replaceAll("\n", " · ");
+  if (keyReadout.firstElementChild.textContent !== title) keyReadout.firstElementChild.textContent = title;
+  if (keyReadout.lastElementChild.textContent !== line) keyReadout.lastElementChild.textContent = line;
+  keyReadout.hidden = false;
+}
+function updateSelectedKeyDetail() {
+  if (keyPreview?.ready) return;
+  const cap = touchKeyDetail.matches && board && selection.has(posId(key)) && $("keyboard").querySelector('[data-pos="' + posId(key) + '"]');
+  const content = cap && inspectKey(cap);
+  if (content) showKeyDetail(content);
+  else keyReadout.hidden = true;
+}
+touchKeyDetail.addEventListener("change", updateSelectedKeyDetail);
+function clearKeyPreview(immediate = false) {
+  clearTimeout(previewTimer);
+  clearTimeout(leavePreviewTimer);
+  if (!keyPreview) return;
+  $("tuningGroups").querySelector("[data-inspected]")?.removeAttribute("data-inspected");
+  paintKeyPreview({}, immediate);
+  const anchor = keyPreview.anchor;
+  const describedBy = (anchor.getAttribute("aria-describedby") || "").split(/\s+/).filter(id => id && id !== keyReadout.id);
+  if (describedBy.length) anchor.setAttribute("aria-describedby", describedBy.join(" "));
+  else anchor.removeAttribute("aria-describedby");
+  keyPreview = null;
+  updateSelectedKeyDetail();
+}
+function paintKeyPreview({positions, stored, values, metric}, immediate) {
+  const active = new Set(positions), inactive = new Set(stored);
+  const motion = {show: [], hide: [], showMap: [], hideMap: []};
+  const keyboard = $("keyboard");
+  const hasMap = keyboard.classList.contains("value-map");
+  const replacesMap = hasMap && metric && metric !== mapControl.value;
+  const compact = $("stage").dataset.boardSize === "fit";
+  const dim = !compact && !hasMap && Boolean(values?.size);
+  if (keyboard.hasAttribute("data-reading-keys") !== dim) {
+    keyboard.toggleAttribute("data-reading-keys", dim);
+    interfaceMotion.keyPreviewLighting(keyboard, dim, immediate);
+  }
+  for (const cap of keyboard.querySelectorAll(".key")) {
+    const pos = cap.dataset.pos;
+    if (active.has(pos) || inactive.has(pos)) cap.dataset.scopePreview = active.has(pos) ? "active" : "stored";
+    else delete cap.dataset.scopePreview;
+    const [primary, secondary] = hasMap && metric === mapControl.value ? [] : values?.get(pos) || [];
+    const wasPrimary = cap.hasAttribute("data-scope-value");
+    const wasSecondary = cap.hasAttribute("data-scope-secondary");
+    const showPrimary = primary !== undefined;
+    const showSecondary = secondary !== undefined;
+    const hideMap = !compact && hasMap && (Boolean(replacesMap && values) || showPrimary);
+    if (cap.hasAttribute("data-preview-map") !== hideMap) {
+      cap.toggleAttribute("data-preview-map", hideMap);
+      motion[hideMap ? "hideMap" : "showMap"].push(cap);
+    }
+    const mark = cap.lastElementChild;
+    if (showPrimary) {
+      if (mark.firstElementChild.textContent !== String(primary)) mark.firstElementChild.textContent = primary;
+      cap.dataset.scopeValue = primary;
+    }
+    else delete cap.dataset.scopeValue;
+    if (showSecondary) {
+      if (mark.lastElementChild.textContent !== String(secondary)) mark.lastElementChild.textContent = secondary;
+      cap.dataset.scopeSecondary = secondary;
+    }
+    else delete cap.dataset.scopeSecondary;
+    if (wasPrimary !== showPrimary) motion[showPrimary ? "show" : "hide"].push(mark.firstElementChild);
+    if (wasSecondary !== showSecondary) motion[showSecondary ? "show" : "hide"].push(mark.lastElementChild);
+  }
+  interfaceMotion.keyPreview(motion, immediate);
+}
+function renderKeyPreview() {
+  if (!keyPreview?.source.isConnected) return clearKeyPreview();
+  const {source, anchor, focus, ready} = keyPreview;
+  if (!ready) return;
+  const content = previewContent(source);
+  if (!content) return clearKeyPreview();
+  const {positions, stored, values, metric} = content;
+  paintKeyPreview({positions, stored, metric, values});
+  showKeyDetail(content);
+  if (source.matches(".key") && !$("tuningOverview").hidden) {
+    const row = $("tuningGroups").querySelector('[data-preview-positions~="' + source.dataset.pos + '"]');
+    row?.setAttribute("data-inspected", "");
+  }
+  if (focus) {
+    const describedBy = new Set((anchor.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean));
+    describedBy.add(keyReadout.id);
+    anchor.setAttribute("aria-describedby", [...describedBy].join(" "));
+  }
+}
+function startKeyPreview(source, anchor, focus) {
+  if (keyPreview?.source === source && keyPreview.anchor === anchor && keyPreview.focus === focus) return;
+  clearKeyPreview();
+  keyPreview = {source, anchor, focus, ready: focus};
+  renderKeyPreview();
+  if (focus || !keyPreview) return;
+  previewTimer = setTimeout(() => {
+    keyPreview.ready = true;
+    renderKeyPreview();
+  }, 130);
+}
+document.addEventListener("pointerover", event => {
+  if (event.pointerType === "touch" || event.buttons) return;
+  const source = event.target.closest(scopeSelector);
+  if (!source) return;
+  clearTimeout(leavePreviewTimer);
+  startKeyPreview(source, source, false);
+});
+document.addEventListener("pointerout", event => {
+  if (event.pointerType === "touch" || !keyPreview || keyPreview.focus) return;
+  const {source} = keyPreview;
+  if (source.contains(event.relatedTarget)) return;
+  if (source.contains(event.target)) leavePreviewTimer = setTimeout(clearKeyPreview, 80);
+});
+document.addEventListener("focusin", event => {
+  if (previewTouch || !event.target.matches(":focus-visible")) return;
+  const source = event.target.closest(scopeSelector);
+  if (source) startKeyPreview(source, event.target, true);
+});
+document.addEventListener("focusout", event => {
+  if (keyPreview?.focus && keyPreview.anchor === event.target) clearKeyPreview();
+});
+document.addEventListener("pointerdown", event => {
+  previewTouch = event.pointerType === "touch";
+  if (previewTouch || event.target.closest("#keyboard .key")) clearKeyPreview();
+}, true);
+document.addEventListener("keydown", event => {
+  previewTouch = false;
+  if (event.key === "Escape") clearKeyPreview();
+}, true);
+document.addEventListener("scroll", () => {
+  if (!keyPreview) return;
+  if (!keyPreview.focus && !keyPreview.source.matches(":hover")) clearKeyPreview();
+}, true);
+window.addEventListener("resize", () => clearKeyPreview(true));
+window.addEventListener("blur", () => clearKeyPreview(true));
 function compactDistanceHint() {
   const caps = [...$("keyboard").querySelectorAll(".key")];
   const groups = new Map();
@@ -1039,15 +1310,88 @@ function compactDistanceHint() {
   if (reference === "Off") return groups.size === 1 ? "Rapid Trigger is off on every key." : "Stripes mark keys with Rapid Trigger on.";
   return groups.size === 1 ? "All keys use " + reference + "." : "Striped keys differ from " + reference + ".";
 }
+function drawTuningOverview() {
+  const rows = $("tuningGroups");
+  const groups = new Map();
+  const byPosition = new Map();
+  const mm = value => formatTravelDistance(value) + " mm";
+  for (const entry of board.keys) {
+    const settings = tuningKeyData(posId(entry));
+    if (!settings) {
+      rows.replaceChildren();
+      hwNode("td", hwNode("tr", rows), "Reading key settings…").colSpan = 5;
+      return;
+    }
+    const {mode, press, release} = settings;
+    const actuation = firstActuationDepth(settings);
+    // In fixed mode the saved Rapid Trigger distances have no effect.
+    const signature = [actuation, mode, mode && press, mode && release].join("/");
+    if (!groups.has(signature)) groups.set(signature, {actuation, mode, press, release, keys: []});
+    const group = groups.get(signature);
+    group.keys.push(entry);
+    byPosition.set(posId(entry), group);
+  }
+  const ordered = [...groups.values()].sort((a, b) => a.keys.length - b.keys.length);
+  // Show exceptions on the RGB map only when a majority shares one setting.
+  const common = ordered.at(-1);
+  for (const cap of $("keyboard").querySelectorAll(".key")) {
+    const group = byPosition.get(cap.dataset.pos);
+    const mark = cap.lastElementChild;
+    if (group !== common && common.keys.length > board.keys.length / 2)
+      mark.dataset.actuation = formatTravelDistance(group.actuation);
+    else delete mark.dataset.actuation;
+  }
+  const fragment = document.createDocumentFragment();
+  let current;
+  for (const {keys, actuation, mode, press, release} of ordered) {
+    const positions = keys.map(posId);
+    const row = hwNode("tr", fragment);
+    const head = hwNode("th", row);
+    head.scope = "row";
+    const labels = historyKeyNames(positions);
+    const name = groups.size === 1 && keys.length > 1 ? "All " + keys.length + " keys" : labels.length > 15 ? keys.length + " keys" : labels;
+    const button = hwButton(head, name, () => selectSet(keys));
+    button.id = "group-" + positions[0];
+    button.setAttribute("aria-label", "Select " + name);
+    row.dataset.previewPositions = positions.join(" ");
+    row.dataset.previewTitle = name;
+    row.dataset.previewDetail = keys.length === 1 ? "Select this key" : "Select these keys to edit them together";
+    if (selection.size && positions.includes(posId(key))) {
+      current = row;
+      row.setAttribute("data-current", "");
+    }
+    row.toggleAttribute("data-selected", positions.every(pos => selection.has(pos)));
+    hwNode("td", row, mm(actuation));
+    if (mode) {
+      const trigger = mode === 2 ? "Interval RT" : "Continuous RT";
+      hwNode("small", head, trigger);
+      hwNode("td", row, trigger, "trigger-mode");
+      hwNode("td", row, mm(press));
+      hwNode("td", row, mm(release));
+    } else {
+      hwNode("td", row, "Rapid Trigger off", "trigger-off").colSpan = 3;
+    }
+  }
+  // A drag can split or merge a group above the editor on a narrow screen.
+  const control = document.activeElement.closest("#fields input");
+  const top = control?.getBoundingClientRect().top;
+  rows.replaceChildren(fragment);
+  if (current && groups.size > 3) current.scrollIntoView({block:"nearest", container:"nearest"});
+  if (control) {
+    const shift = control.getBoundingClientRect().top - top;
+    if (shift) window.scrollBy(0, shift);
+  }
+}
 function drawKeyMap({selectedOnly = false} = {}) {
   syncBoardSize();
   const tuning = tuningViews.has(tab);
   const lighting = tab === "lighting";
   $("mapTools").hidden = (!tuning && !lighting) || !board;
-  $("mapTools").querySelector("fieldset").hidden = lighting;
-  mobileMap.parentElement.hidden = lighting;
+  mapControl.parentElement.hidden = lighting;
   const metric = mapControl.value;
-  mobileMap.value = metric;
+  $("tuningOverview").hidden = !tuning || !board;
+  if (tuning && board) drawTuningOverview();
+  $("keyboard").classList.toggle("overview-map", tuning && metric === "rgb");
   const visible = tuning && metric !== "rgb";
   $("pauseRgb").hidden = (!lighting && (!tuning || metric !== "rgb")) || !board;
   $("rgbCaption").hidden = $("pauseRgb").hidden;
@@ -1062,7 +1406,6 @@ function drawKeyMap({selectedOnly = false} = {}) {
   $("mapScale").hidden = !visible;
   $("mapDetail").hidden = !visible;
   if (!visible || !board) return;
-  const mm = (n) => (n / 1000).toFixed(3);
   let selectedDetail = "";
   let preview = false;
   for (const cap of $("keyboard").querySelectorAll(selectedOnly ? ".key.selected" : ".key")) {
@@ -1075,48 +1418,37 @@ function drawKeyMap({selectedOnly = false} = {}) {
       cap.style.removeProperty("--depth-fill");
       continue;
     }
-    const p = bytes(raw);
-    const edits = selection.has(pos) ? draft : {};
-    const value = (name, offset) => Number.isInteger(edits[name]) ? edits[name] : u16(p,offset);
-    const rt = (edits.mode ?? p[4]) !== 0;
-    const actuation = rt ? value("first",9) : value("actuation",5);
-    const press = value("press",11), release = value("release",13);
-    const depth = paired ? press : {actuation, press, release}[metric];
+    const saved = parseTravelRecord(raw);
+    const values = tuningKeyData(pos, saved);
+    const {press, release} = values;
+    const rt = values.mode !== 0;
+    const actuation = firstActuationDepth(values);
+    const field = paired ? "press" : metric;
+    const depth = metric === "actuation" ? actuation : values[field];
     const active = metric === "actuation" || rt;
-    const savedActive = metric === "actuation" || p[4] !== 0;
-    const savedOffset = metric === "actuation" ? (p[4] ? 9 : 5) : metric === "press" || paired ? 11 : 13;
-    const unsaved = active !== savedActive || (active && (depth !== u16(p,savedOffset) || (paired && release !== u16(p,13))));
+    const savedActive = metric === "actuation" || saved.mode !== 0;
+    const savedDepth = metric === "actuation" ? firstActuationDepth(saved) : saved[field];
+    const unsaved = active !== savedActive || (active && (depth !== savedDepth || (paired && release !== saved.release)));
     cap.toggleAttribute("data-preview", unsaved);
     cap.toggleAttribute("data-equal-depth", paired && rt && press === release);
     if (unsaved) preview = true;
-    cap.dataset.value = active ? mm(depth) : "Off";
-    cap.dataset.secondary = paired && active ? mm(release) : "";
-    cap.style.setProperty("--depth-fill", (active ? Math.min(100, 100 * depth / Math.max(1,u16(p,23))) : 0) + "%");
-    const detail = "Actuation " + mm(actuation) + " mm" + (rt ? " · Re-press " + mm(press) + " mm · Release " + mm(release) + " mm" : " · Rapid Trigger off");
-    cap.title = cap.dataset.legend + " · " + detail;
-    const spoken = paired ? detail : mapMetrics[metric] + " " + (active ? mm(depth) + " mm" : "off");
+    cap.dataset.value = active ? formatTravelDistance(depth) : "Off";
+    cap.dataset.secondary = paired && active ? formatTravelDistance(release) : "";
+    cap.style.setProperty("--depth-fill", (active ? Math.min(100, 100 * depth / Math.max(1, values.max)) : 0) + "%");
+    const detail = "Actuation " + formatTravelDistance(actuation) + " mm" + (rt ? " · Re-press " + formatTravelDistance(press) + " mm · Release " + formatTravelDistance(release) + " mm" : " · Rapid Trigger off");
+    const spoken = paired ? detail : mapMetrics[metric] + " " + (active ? cap.dataset.value + " mm" : "off");
     cap.setAttribute("aria-label", cap.dataset.legend + ", " + spoken + (unsaved ? ", unsaved preview" : ""));
     if (pos === posId(key) && selection.has(pos)) {
-      selectedDetail = paired ? (active ? "Re-press " + mm(press) + " / release " + mm(release) + " mm" : "Rapid Trigger off") : spoken;
+      selectedDetail = paired ? (active ? "Re-press " + cap.dataset.value + " / release " + cap.dataset.secondary + " mm" : "Rapid Trigger off") : spoken;
     }
   }
   $("mapDetail").textContent = selectedDetail && selection.size > 1 ? "Reading " + physical() + " · " + selectedDetail : selectedDetail;
-  const mapHint = $("stage").dataset.boardSize === "fit" ? compactDistanceHint() :
-    mapHints[metric] + " (mm)." + (paired ? "" : " Bars show the fraction of full key travel.");
+  const mapHint = $("stage").dataset.boardSize === "fit" ? compactDistanceHint() : mapHints[metric];
   $("mapScale").textContent = (preview ? "Preview · " : "") + mapHint;
 }
 $("mapTools").onchange = () => {
   highlight();
-  if (!board || mapControl.value === "rgb" || board.keys.every(k => keyMapRecords?.[posId(k)])) return;
-  const loadMap = async () => {
-    const missing = board.keys.filter(k => !keyMapRecords?.[posId(k)]);
-    if (!missing.length) return;
-    const records = await api("snapshot", {target:"tuning", positions:missing.map(k => k.slice(0,2))});
-    keyMapRecords = Object.assign(keyMapRecords || {}, records);
-    drawKeyMap();
-  };
-  if (changed() && editorValid() && !saveError) navigate(loadMap);
-  else job(loadMap);
+  if (keyPreview?.ready) renderKeyPreview();
 };
 async function connect() {
   await job(async () => {
@@ -1230,6 +1562,7 @@ function filterLayerAssignments() {
     if (!button.hidden) matches++;
   }
   $("layerMatches").textContent = query ? matches === 1 ? "1 match" : matches + " matches" : "";
+  $("layerNoMatches").hidden = !query || matches > 0;
 }
 $("layerSearch").oninput = filterLayerAssignments;
 function renderLayerReference() {
@@ -1260,6 +1593,7 @@ function renderLayerReference() {
     hwNode("kbd", button, shortcut);
     hwNode("span", button, label(assigned));
     button.setAttribute("aria-label", "Edit " + shortcut + ", assigned to " + label(assigned));
+    button.dataset.previewPositions = posId(entry);
   }
   const count = list.childElementCount;
   search.hidden = !count;
@@ -1269,6 +1603,8 @@ function renderLayerReference() {
   filterLayerAssignments();
 }
 async function read({ reuseMap = false } = {}) {
+  clearKeyPreview(true);
+  interfaceMotion.stopGallery();
   strokeComparison.reset();
   cancelRemapListen?.();
   if (tab !== "tester") testerState.active.clear();
@@ -1301,14 +1637,17 @@ async function read({ reuseMap = false } = {}) {
   notice("Read from keyboard");
   $("quickHardware").hidden = tab !== "quick";
   if (tab === "quick" && (!reuseMap || !quickState)) await loadQuickHardware();
-  if (tab === "remap") $("scope").textContent += remapSystem === 1 ? " · macOS" : " · Windows";
+  if (tab === "remap") {
+    const keys = selection.size === 1 ? physical() : selection.size + " keys";
+    $("scope").textContent = keys + (remapSystem === 1 ? " · macOS" : " · Windows");
+  }
   if (tab === "advanced" || tab === "macros") {
     bindingEditor ??= await loadPanelModule("./advanced.js",
       ["advancedRender", "advancedApply", "macroRender", "macroApply", "editorReady"], $("fields"), titles[tab]);
     if (!bindingEditor) return;
     return tab === "advanced" ? bindingEditor.advancedRender() : bindingEditor.macroRender();
   }
-  if (tab === "lighting" || tab === "device" || tab === "switches") return await hardwareRender();
+  if (["lighting", "device", "switches", "calibration"].includes(tab)) return await hardwareRender();
   if (tab === "polling") {
     const module = await loadPanelModule("./polling.js", ["renderPollingDiagnostic"], $("fields"), titles[tab]);
     return module?.renderPollingDiagnostic($("fields"));
@@ -1329,7 +1668,7 @@ async function read({ reuseMap = false } = {}) {
         " reports no onboard gamepad. Xbox controller output and Wooting analog curves are unavailable on this SU66 Max.";
     return;
   }
-  const firstMap = tuningViews.has(tab) && mapControl.value !== "rgb" && board.keys.some(k => !keyMapRecords?.[posId(k)]);
+  const firstMap = tuningViews.has(tab) && board.keys.some(k => !keyMapRecords?.[posId(k)]);
   const positions = selectedKeys().map((k) => k.slice(0, 2));
   const targets = firstMap ? board.keys.map((k) => k.slice(0, 2)) : positions;
   const cached = reuseMap && !firstMap && tuningViews.has(tab) && keyMapRecords && positions.every(p => keyMapRecords[posId(p)]);
@@ -1441,6 +1780,7 @@ function numeric(name, id, values, min, max, scale, unit, linked = false) {
   box.id = id;
   slider.id = id + "-slider";
   slider.type = "range";
+  slider.className = "level-slider";
   box.type = "number";
   box.required = true;
   for (const input of [slider, box]) {
@@ -1450,6 +1790,7 @@ function numeric(name, id, values, min, max, scale, unit, linked = false) {
     const v = Object.hasOwn(draft, id) ? draft[id] : initial;
     input.value = v == null ? (input === slider ? midpoint : "") : v / scale;
   }
+  const percent = value => 100 * (value - min) / Math.max(1, max - min) + "%";
   if (initial === null) {
     box.placeholder = "Mixed";
     box.required = false;
@@ -1457,11 +1798,11 @@ function numeric(name, id, values, min, max, scale, unit, linked = false) {
     span.className = "mixed-range";
     span.textContent = " · " + rangeText;
     text.append(span);
-    const percent = value => 100 * (value - min) / Math.max(1, max - min) + "%";
     slider.style.setProperty("--mixed-low", percent(low));
     slider.style.setProperty("--mixed-high", percent(high));
   }
   const showMixed = () => {
+    slider.style.setProperty("--fill", percent(slider.valueAsNumber * scale));
     const mixed = initial === null && !box.value;
     const state = "Mixed values, " + rangeText;
     slider.setAttribute("aria-label", name + " slider" + (mixed ? ". " + state : ""));
@@ -1632,13 +1973,13 @@ function presetSettings(preset, min, max) {
   else Object.assign(settings, {first:depth(preset.first), press:depth(preset.press), release:depth(preset.release)});
   return settings;
 }
-function renderTuningPresets(parent, min, max, initialMode) {
+function renderTuningPresets(parent, min, max, initialMode, compareHost) {
   const wrap = document.createElement("div");
   wrap.className = "preset-bar";
   const labelEl = document.createElement("span");
   labelEl.className = "preset-label";
   labelEl.id = "presetScope";
-  labelEl.textContent = "Choose a preset to save its trigger mode, distances and dead zones to the selected keys.";
+  labelEl.textContent = "Presets apply to the selected keys immediately.";
   const group = document.createElement("div");
   group.className = "preset-buttons";
   group.setAttribute("role", "group");
@@ -1653,6 +1994,7 @@ function renderTuningPresets(parent, min, max, initialMode) {
     btn.id = "preset-" + preset.id;
     btn.className = "preset-chip";
     btn.dataset.preset = preset.id;
+    btn.dataset.keyScope = "preset";
     const strong = document.createElement("strong");
     strong.textContent = preset.name;
     const sub = document.createElement("small");
@@ -1660,7 +2002,6 @@ function renderTuningPresets(parent, min, max, initialMode) {
     sub.textContent = depth + " mm · " + (preset.mode ? "RT " + settings.press / 1000 + " mm" : "Fixed");
     if (Object.entries(settings).every(([field, value]) => saved[field] === value)) {
       btn.setAttribute("aria-current", "true");
-      btn.title = "Matches the saved settings for every selected key";
     }
     btn.append(strong, sub);
     btn.onclick = () => {
@@ -1682,7 +2023,8 @@ function renderTuningPresets(parent, min, max, initialMode) {
   }
   const head = hwNode("div", wrap, undefined, "preset-head");
   hwNode("h2", head, "Tuning presets");
-  const compare = hwButton(head, "Compare presets", () => strokeComparison.open(max));
+  const compare = hwButton(compareHost || head, "Compare presets", () => strokeComparison.open(max));
+  compare.id = "comparePresets";
   compare.className = "compare-presets";
   compare.setAttribute("aria-haspopup", "dialog");
   wrap.append(labelEl, group);
@@ -1690,6 +2032,7 @@ function renderTuningPresets(parent, min, max, initialMode) {
 }
 let listeningRemapKey = false;
 function render() {
+  clearKeyPreview();
   const p = bytes(original);
   $("fields").replaceChildren();
   if (tab !== "remap") {
@@ -1772,23 +2115,26 @@ function render() {
     }
     const explanations = {
       actuation: "Press past this depth to register a key. Lift above it to release.",
-      first: "How far you press from rest before Rapid Trigger takes over.",
+      first: "A shorter distance registers the press sooner.",
       top: "Ignore this much travel at the top of the stroke.",
       bottom: "Ignore this much travel at the bottom of the stroke.",
       press: split
-        ? "How far you press down again after a release."
-        : "Lift by this distance to release. Press down by the same amount to trigger again.",
+        ? "Travel needed to register another press."
+        : "Lift this far to release, then press the same distance to trigger again.",
       release: "How far you lift a held key before it releases.",
       mode: mode === 0
-        ? "The key presses and releases at the same depth."
+        ? tab === "rt" ? "Rapid Trigger is off. Choose a Rapid Trigger mode to use the distances below." : "The key presses and releases at the same depth."
         : mode === 1
-          ? "After the first press, the key can release and re-press anywhere in its active travel."
+          ? "Release and re-press anywhere after first actuation."
           : mode === 2
             ? "Rapid Trigger works only past first actuation. Lift above that point to reset."
             : "The selected keys use different trigger modes. Pick one mode to apply it across the selection.",
     };
     for (const [id, text] of Object.entries(explanations)) {
-      if ($(id)) describeSetting($(id), text);
+      const control = $(id);
+      if (!control) continue;
+      describeSetting(control, text);
+      control.closest(".field").dataset.keyScope = id;
     }
     const warn = document.createElement("p");
     warn.id = "stabilityTip";
@@ -1809,6 +2155,8 @@ function render() {
         };
       const activation = card("Actuation Point"),
         rapid = card("Rapid Trigger");
+      activation.firstElementChild.dataset.keyScope = "activation-card";
+      rapid.firstElementChild.dataset.keyScope = "rapid-card";
       const trigger = $("actuation") || $("first"),
         modeSelector = $("mode");
       if (trigger) activation.append(trigger.closest(".field"));
@@ -1818,19 +2166,19 @@ function render() {
       const warnEl = host.querySelector(".stability-tip");
       const tuning = document.createElement("fieldset");
       tuning.className = "quick-tuning";
-      const legend = document.createElement("legend");
-      legend.textContent = "Applies to " + (selection.size <= 4 ? selectedKeys().map(physical).join(", ") : selection.size + " keys");
-      tuning.append(legend);
-      renderTuningPresets(tuning, min, max, initial);
+      const header = hwNode("div", tuning, undefined, "tuning-head");
+      const legend = hwNode("strong", header, "Applies to ");
+      legend.id = "tuningScope";
+      tuning.setAttribute("aria-labelledby", legend.id);
+      hwNode("span", legend, selection.size <= 4 ? selectedKeys().map(physical).join(", ") : selection.size + " keys");
       tuning.append(activation, rapid);
       if (warnEl) tuning.append(warnEl);
+      renderTuningPresets(tuning, min, max, initial, header);
       host.replaceChildren(tuning);
     } else {
       renderTuningPresets($("fields"), min, max, initial);
       buildTuningGuide($("fields"));
     }
-    if (tab === "rt" && mode === 0)
-      hint("Rapid Trigger distances take effect when you enable Rapid Trigger (Continuous) or Interval Rapid Trigger.");
   } else if (tab === "remap") {
     const current = mixedValue(5);
     const palette = hwNode("section", $("fields"), undefined, "remap-palette");
@@ -2042,7 +2390,7 @@ async function importWithSwitchConsent(action, data) {
     !window.confirm(
       "Restore different switch presets on " +
         count +
-        " keys? You will need to recalibrate those switches in Switch selector.",
+        " keys? You will need to recalibrate those switches in Calibration.",
     )
   )
     return null;
@@ -2213,7 +2561,7 @@ function syncTesterWidgets() {
   if (covText) covText.textContent = count + " / " + total + " keys tested";
   const covBar = $("testerCoverageFill");
   if (covBar) {
-    covBar.style.width = pct + "%";
+    interfaceMotion.progress(covBar, pct / 100);
     covBar.parentElement?.setAttribute("aria-valuenow", String(pct));
   }
   const strafe = $("testerStrafe");
@@ -2246,7 +2594,6 @@ function renderTesterPanel() {
   live.id = "pressedKeys";
   live.textContent = "Waiting for keyboard scan…";
   host.append(live);
-  hint(window.su66Demo?.active ? "Press a key on your keyboard to simulate its travel." : "Press a key to see its travel and actuation.");
 
   const tools = hwNode("div", host, undefined, "tester-tools");
   const cov = hwNode("div", tools, undefined, "tester-block");
@@ -2408,10 +2755,11 @@ async function tick() {
         bounds && bounds.width && bounds.height && bounds.bottom > 0 && bounds.top < innerHeight,
       );
     };
-    const travel = Boolean(travelSettings?.max) && (strokeComparison.capturing || visible(document.querySelector(".meter")));
+    const searching = $("settingsSearch").open;
+    const travel = !searching && Boolean(travelSettings?.max) && (strokeComparison.capturing || visible(document.querySelector(".meter")));
     const keysVisible = visible($("keyboard"));
-    const tester = tab === "tester" && (keysVisible || travel || visible($("pressedKeys")));
-    const wantsTuningScan = autoTrackKey && !strokeComparison.capturing && tuningViews.has(tab) && (keysVisible || travel);
+    const tester = !searching && tab === "tester" && (keysVisible || travel || visible($("pressedKeys")));
+    const wantsTuningScan = !searching && autoTrackKey && !strokeComparison.capturing && tuningViews.has(tab) && (keysVisible || travel);
     const scanDue = tester || wantsTuningScan;
     const wantsRGB = !rgbPaused && (tab === "lighting" || (tuningViews.has(tab) && mapControl.value === "rgb"));
     const zone = !wantsRGB ? null : visible($("hwStrip")) ? 1 : keysVisible ? 0 : null;
@@ -2453,9 +2801,9 @@ async function tick() {
         }
         if (tab === "tester") {
           cap.classList.toggle("pressed", keyPressed);
-          const title = cap.textContent + " · " + (keyDepth / 1000).toFixed(3) + " mm";
+          const title = cap.dataset.legend + " · " + (keyDepth / 1000).toFixed(3) + " mm";
           if (cap.title !== title) cap.title = title;
-          if (keyPressed) down.push(cap.textContent);
+          if (keyPressed) down.push(cap.dataset.legend);
         } else {
           cap.classList.toggle("live-pressed", keyPressed);
         }
@@ -2591,21 +2939,24 @@ async function saveEdits() {
   }
 }
 $("apply").onclick = () => job(saveEdits);
-function openView(next, lightingZone) {
-  if (tab === next || !canLeaveSwitchCalibration()) return;
+function openView(next, lightingZone, paint = false) {
+  if (tab === next && (lightingZone === undefined || (area === lightingZone && lightingPaint === paint))) return;
+  if (!canLeaveSwitchCalibration()) return;
   return navigate(async () => {
     if (!canLeaveSwitchCalibration()) return;
-    if (lightingZone !== undefined) { area = lightingZone; lightingPaint = false; }
+    if (lightingZone !== undefined) { area = lightingZone; lightingPaint = paint; }
     tab = next;
     if (tuningViews.has(tab)) mapControl.value = {quick:quickMapPreference(), rt:"rapid", tuning:"actuation"}[tab];
     resetGraph();
     await read();
     window.scrollTo(0, 0);
+    interfaceMotion.panel($("fields"));
   });
 }
 document.querySelectorAll("nav [data-tab]").forEach(button => {
   button.onclick = () => openView(button.dataset.tab);
 });
+$("openCalibration").onclick = () => openView("calibration");
 function editProfileShortcuts() {
   if (!canLeaveSwitchCalibration()) return;
   return navigate(async () => {
@@ -2825,16 +3176,33 @@ async function applySelection(entries, anchor = entries[0]) {
 function selectSet(entries) {
   return navigate(() => applySelection(entries));
 }
+function matchingKeys(position) {
+  const caps = [...$("keyboard").querySelectorAll(".key")];
+  const selected = caps.find(cap => cap.dataset.pos === position)?.dataset;
+  if (!selected?.value || !tuningViews.has(tab) || mapControl.value === "rgb") return [];
+  const matching = new Set(caps.filter(cap => cap.dataset.value === selected.value && cap.dataset.secondary === selected.secondary).map(cap => cap.dataset.pos));
+  return board.keys.filter(k => matching.has(posId(k)));
+}
 function selectMatching(position) {
   return navigate(() => {
-    const caps = $("keyboard").querySelectorAll(".key");
-    const selected = Array.from(caps).find(cap => cap.dataset.pos === position)?.dataset;
-    if (!selected?.value || !tuningViews.has(tab) || mapControl.value === "rgb") return;
-    const matching = new Set(Array.from(caps).filter(cap => cap.dataset.value === selected.value && cap.dataset.secondary === selected.secondary).map(cap => cap.dataset.pos));
-    return applySelection(board.keys.filter(k => matching.has(posId(k))), board.keys.find(k => posId(k) === position));
+    const matching = matchingKeys(position);
+    if (matching.length) return applySelection(matching, board.keys.find(k => posId(k) === position));
   });
 }
-$("matchKeys").onclick = () => selectMatching(posId(key));
+const selectionTools = {
+  selectAll: () => board.keys,
+  selectWasd: () => board.keys.filter(k => [26, 4, 22, 7].includes(k[2])),
+  selectMods: () => board.keys.filter(k => [224, 225, 226, 227, 228, 229, 230, 231, 61697].includes(k[2])),
+  selectArrows: () => board.keys.filter(k => [79, 80, 81, 82].includes(k[2])),
+  invertSelection: () => board.keys.filter(k => !selection.has(posId(k))),
+  clearSelection: selectedKeys,
+  matchKeys: () => matchingKeys(posId(key)),
+};
+for (const [id, entries] of Object.entries(selectionTools)) {
+  const button = $(id);
+  button.dataset.keyScope = id;
+  button.onclick = () => id === "matchKeys" ? selectMatching(posId(key)) : selectSet(id === "clearSelection" ? [] : entries());
+}
 // A drag previews its rectangle locally. Only releasing the pointer changes the selection.
 const keybed = $("keyboard");
 let drag = null, suppressClick = false;
@@ -2889,12 +3257,6 @@ $("remapLayers").onclick = event => {
     await read();
   });
 };
-$("selectAll").onclick = () => selectSet(board.keys);
-$("selectWasd").onclick = () => selectSet(board.keys.filter((k) => [26, 4, 22, 7].includes(k[2])));
-$("selectMods").onclick = () => selectSet(board.keys.filter((k) => [224, 225, 226, 227, 228, 229, 230, 231, 61697].includes(k[2])));
-$("selectArrows").onclick = () => selectSet(board.keys.filter((k) => [79, 80, 81, 82].includes(k[2])));
-$("invertSelection").onclick = () => selectSet(board.keys.filter((k) => !selection.has(posId(k))));
-$("clearSelection").onclick = () => selectSet([]);
 if ($("autoTrackKey")) {
   syncAutoTrackButton();
   $("autoTrackKey").onclick = () => {
@@ -2993,7 +3355,7 @@ window.addEventListener("DOMContentLoaded", async () => {
 });
 if (!window.browserUSB) setInterval(() => fetch("/alive").catch(() => {}), 30000);
 window.addEventListener("beforeunload", (event) => {
-  if (changed() || saving) {
+  if (changed() || saving || calibrating()) {
     event.preventDefault();
     event.returnValue = "";
   }

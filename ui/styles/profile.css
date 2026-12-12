@@ -4,10 +4,12 @@
   margin: 16px 0 24px;
 }
 #profileShortcut {
-  display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; min-width: 0;
+  display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 5px 8px; min-width: 0;
   border: 1px solid var(--line); background: transparent; color: var(--ink);
 }
-#profileShortcut .icon { width: 13px; height: 13px; }
+#profileShortcut .icon { flex: none; width: 13px; height: 13px; }
+#shortcutCaption { overflow: hidden; text-overflow: ellipsis; }
+#profile { text-overflow: ellipsis; }
 #pinnedProfile { display: none; }
 #shortcutDialog .panelhead { justify-content: space-between; }
 #shortcutFields { display: grid; grid-template-columns: 1fr 1fr; margin: 18px 0; padding: 0; gap: 12px; border: 0; }
@@ -17,32 +19,60 @@
 #shortcutFromRow[hidden] + label { grid-column: 1 / -1; }
 #shortcutDialog #shortcutSave { display: block; margin: 16px 0 0 auto; padding: 8px 14px; }
 #shortcutSave:not(:disabled) { background: var(--accent); color: #17181b; font-weight: 650; }
+@media (min-width: 651px) {
+  @container workspace (max-width: 760px) {
+    .toolbar { gap: 7px; padding-inline: 8px; }
+    .toolbar .primary-actions { gap: 4px; }
+    .toolbar .profile { gap: 7px; }
+    #profile { font-size: 15px; }
+    #scope { white-space: nowrap; }
+  }
+}
 @media (max-width: 650px) {
-  .toolbar { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 6px; border-radius:0 0 8px 8px; }
+  .toolbar { display: grid; grid-template-columns: auto minmax(0,1fr) auto auto; gap: 6px; border-radius:0 0 8px 8px; }
   .toolbar .profile { display: grid; grid-template-columns: minmax(0,1fr) auto; }
-  #profile { width: 100%; max-width: none; min-width: 44px; min-height: 44px; text-overflow: ellipsis; }
+  #profile { width: 100%; max-width: none; min-width: 44px; min-height: 44px; }
   .toolbar .icon-button, #profileShortcut, #apply { min-width: 44px; min-height: 44px; }
   #profileShortcut { justify-content: center; padding: 4px; }
   #shortcutCaption { display: none; }
 }
-@media (max-width: 480px) {
+@media (max-width: 585px) {
   .toolbar {
     --profile-row: max(64px,4rem);
-    grid-template-columns: auto minmax(0,1fr); grid-template-rows: var(--profile-row) auto;
+    grid-template-columns: 44px 44px minmax(0,1fr) 44px 44px; grid-template-rows: var(--profile-row) auto;
     top: calc(-1 * var(--profile-row)); padding: 0 8px 4px; gap: 0 5px; border-radius: 0;
   }
-  .toolbar :is(.profile,.settings-context) { grid-column: 1 / -1; grid-row: 1; }
+  .toolbar .profile { grid-column: 1 / -2; grid-row: 1; }
   .toolbar #expandNav { grid-column: 1; grid-row: 2; }
-  .toolbar .primary-actions { width: 100%; margin: 0; grid-column: 2; grid-row: 2; gap: 2px; }
+  .toolbar #searchSettings { grid-column: 2; grid-row: 2; }
+  .toolbar .primary-actions { display: contents; }
+  .edit-status { grid-area: 2 / 3; padding: 0; margin: 0; border: 0; }
+  #reload { grid-area: 1 / 5; }
+  #undo { grid-area: 2 / 4; }
+  #redo { grid-area: 2 / 5; }
+  #apply { grid-area: 2 / 4 / 3 / 6; padding-inline: 6px; }
+  .toolbar .primary-actions:has(#apply:not([hidden])) :is(#undo,#redo) { display: none; }
   .toolbar:has(.profile :focus-visible) { top: 0; }
   .toolbar[data-profile-clipped] #pinnedProfile:not(:empty) {
     display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink);
   }
   #profileShortcut { padding: 4px 8px; }
-  #shortcutCaption { display: inline; max-width: 72px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+  #shortcutCaption { display: inline; max-width: 72px; font-size: 12px; }
   .profile-detail>span { font-size: 11px; }
   #profile { font-size: 15px; }
-  .edit-status { margin-right: auto; padding-right: 0; border: 0; }
+  #scope, #saveStatus { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body[data-space=settings] .toolbar {
+    grid-template-columns: 44px 44px minmax(0,1fr) auto 44px;
+    grid-template-rows: 0 auto; top: 0; padding-block: 5px;
+  }
+  body[data-space=settings] .settings-context { display: none; }
+  body[data-space=settings] #reload { grid-area: 2 / 5; }
+  body[data-space=settings] #apply { grid-area: 2 / 4; }
+}
+@media (max-width: 359px) {
+  #shortcutCaption { display: none; }
+  .edit-status { font-size: 11px; }
+  .toolbar { column-gap: 3px; }
 }
 .profile-slots-heading, .profile-settings h2, #fields .sequence-title {
   margin: 0 0 6px;
@@ -168,14 +198,13 @@ body[data-view=advanced] #fields > .field { max-width: 560px; }
 #fields .danger-subtle { color:#ffb1ab; border:1px solid #5c3230; background:rgba(255, 139, 130, 0.08); }
 #fields .danger-subtle:hover { background:rgba(255, 139, 130, 0.18); }
 .adv-explainer {
-  margin:10px 0 14px; padding:10px 13px; border-left:3px solid var(--accent); border-radius:4px;
-  background:#1a1d1e; color:var(--ink) !important; font-size:13px; line-height:1.5; max-width:68ch;
+  margin:8px 0 16px; color:var(--muted); font-size:14px; line-height:1.5; max-width:68ch;
 }
 .macro-mode-help { margin:8px 0 4px; max-width:65ch; }
 .macro-memory { display:grid; gap:6px; max-width:700px; margin:12px 0 4px; padding:10px 12px; border:1px solid var(--line); border-radius:6px; background:#1a1d1e; }
 .macro-memory-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; font-size:12px; font-weight:600; }
 .macro-memory-bar { height:6px; border-radius:99px; background:#121415; overflow:hidden; }
-.macro-memory-fill { height:100%; width:0%; background:var(--accent); transition:width 150ms ease; }
+.macro-memory-fill { height:100%; width:100%; background:var(--accent); transform:scaleX(0); transform-origin:left; }
 .remap-categories { display:flex; align-items:center; flex-wrap:wrap; gap:2px 5px; padding:12px 0 8px; margin-bottom:8px; border-bottom:1px solid var(--line); }
 #fields .remap-categories button { min-height:36px; padding:3px 9px; background:transparent; color:var(--muted); }
 #fields .remap-categories button[aria-pressed=true] { color:var(--ink); background:var(--raised); box-shadow:inset 0 -2px var(--accent); }

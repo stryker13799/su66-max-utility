@@ -1,3 +1,5 @@
+const formatTravelDistance = (microns) => String(microns / 1000);
+
 (() => {
   "use strict";
   const byId = (id) => document.getElementById(id);
@@ -8,14 +10,9 @@
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const clamp = (v) => Math.min(1, Math.max(0, v));
   const finite = Number.isFinite;
-  const millimeters = (microns) => (microns / 1000).toFixed(microns % 10 ? 3 : 2);
-  let samples = [],
-    current = null,
-    startDepth = 0,
-    displayed = 0;
-  let startTime = 0,
-    duration = 0,
-    frame = 0;
+  const displayed = {depth: 0};
+  const followDepth = gsap.quickTo(displayed, "depth", {duration: 0.032, ease: "none", onUpdate: queue});
+  let samples = [], current = null, frame = 0;
 
   function canvasContext(canvas) {
     const w = canvas.clientWidth,
@@ -41,7 +38,7 @@
     ctx.translate((w - 234 * scale) / 2, (h - 139 * scale) / 2);
     ctx.scale(scale, scale);
     const range = current?.max;
-    const movement = range ? clamp(displayed / range) * 44 : 0;
+    const movement = range ? clamp(displayed.depth / range) * 44 : 0;
     const shape = (path, fill, stroke) => {
       const geometry = new Path2D(path);
       ctx.fillStyle = fill;
@@ -183,7 +180,7 @@
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText("0", x + 10, y);
-    ctx.fillText(millimeters(range), x + 10, y + 44);
+    ctx.fillText(formatTravelDistance(range), x + 10, y + 44);
   }
 
   function drawTrace(now) {
@@ -236,17 +233,14 @@
     }
   }
 
-  function interpolate(now) {
-    if (!current) return 0;
-    const fraction = duration ? clamp((now - startTime) / duration) : 1;
-    return startDepth + (current.depth - startDepth) * fraction;
+  function settleDepth(depth) {
+    followDepth.tween.pause();
+    displayed.depth = depth;
   }
   function paint(now) {
     frame = 0;
-    displayed = interpolate(now);
     drawSwitch();
     drawTrace(now);
-    if (current && now < startTime + duration && startDepth !== current.depth) queue();
   }
   function queue() {
     if (!frame && !document.hidden) frame = requestAnimationFrame(paint);
@@ -280,7 +274,7 @@
     delete byId("signal").dataset.stale;
     samples = [];
     current = null;
-    displayed = startDepth = duration = 0;
+    settleDepth(0);
     setText("travel", "--");
     setText("graphKey", "Selected key");
     setText("signal", "Idle");
@@ -308,11 +302,13 @@
   }) {
     if (!finite(time) || !finite(depth)) return;
     if (current && (current.label !== label || time < current.time || time - current.time > 4000)) reset();
-    const now = performance.now(),
-      previous = current && time - current.time <= maxSampleGap ? current : null;
-    startDepth = previous ? interpolate(now) : depth;
-    startTime = now;
-    duration = previous && !reduced.matches ? Math.min(32, Math.max(0, time - previous.time)) : 0;
+    const previous = current && time - current.time <= maxSampleGap ? current : null;
+    const duration = previous && !reduced.matches ? Math.min(32, time - previous.time) : 0;
+    if (!duration) settleDepth(depth);
+    else if (depth !== previous.depth) {
+      followDepth.tween.duration(duration / 1000);
+      followDepth(depth, displayed.depth);
+    }
     current = {
       time,
       depth,
@@ -335,16 +331,16 @@
     setText("signal", window.su66Demo?.active ? "Simulated" : "Live");
     byId("signal").classList.add("on");
     const thresholdLabel = preview ? "Actuation preview " : "Actuation ";
-    setText("motionThreshold", finite(threshold) ? thresholdLabel + millimeters(threshold) + " mm" : "");
+    setText("motionThreshold", finite(threshold) ? thresholdLabel + formatTravelDistance(threshold) + " mm" : "");
     setText(
       "motionRt",
       current.rtMode > 0 && finite(current.rtPress) && finite(current.rtRelease)
         ? "RT " +
-          millimeters(current.rtPress) +
-          (current.rtPress === current.rtRelease ? " mm" : " / " + millimeters(current.rtRelease) + " mm")
+          formatTravelDistance(current.rtPress) +
+          (current.rtPress === current.rtRelease ? " mm" : " / " + formatTravelDistance(current.rtRelease) + " mm")
         : "",
     );
-    setText("motionRange", current.max ? "Full travel " + millimeters(max) + " mm" : "");
+    setText("motionRange", current.max ? "Full travel " + formatTravelDistance(max) + " mm" : "");
     const contact = byId("motionContact");
     setText("motionContact", pressed == null ? "" : pressed ? "Actuated" : "Released");
     if (pressed == null) delete contact.dataset.pressed;
@@ -354,7 +350,7 @@
   new ResizeObserver(queue).observe(figure);
   document.addEventListener("visibilitychange", queue);
   reduced.addEventListener("change", () => {
-    if (reduced.matches) duration = 0;
+    if (reduced.matches && current) settleDepth(current.depth);
     queue();
   });
   function select(label) {

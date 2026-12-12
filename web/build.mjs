@@ -13,8 +13,8 @@ await mkdir(join(out, "runtime"), { recursive: true });
 await mkdir(join(out, "protocol"), { recursive: true });
 const assets = {
   styles: ["studio.css","motion.css","editor.css","profile.css"],
-  scripts: ["demo.js","studio.js","compare.js","motion.js","shell.js","hardware.js","advanced.js","polling.js","updates.js","vendor-profile.js"],
-  vendor: ["vendor-sdk.js","ThirdParty.txt"],
+  scripts: ["demo.js","studio.js","compare.js","motion.js","interface-motion.js","shell.js","search.js","hardware.js","advanced.js","polling.js","updates.js","vendor-profile.js"],
+  vendor: ["vendor-sdk.js","gsap.min.js","ThirdParty.txt"],
   assets: ["su66-max.webp","observed-effects.webp"],
 };
 for (const [folder, files] of Object.entries(assets))
