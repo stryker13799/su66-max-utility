@@ -229,30 +229,29 @@ SOFTWARE.
           <p id="layerNoMatches" class="hint" hidden>Try another key or action name, or clear the search.</p>
           <div id="layerAssignments"></div>
         </details>
-        <form id="mapTools" class="map-tools" hidden>
-          <label>View
-            <select id="mapMetric" aria-label="Key map">
-              <option value="rgb">Overview</option>
-              <option value="actuation">Actuation</option>
-              <option value="rapid">Re-press + release</option>
-              <option value="press">Re-press</option>
-              <option value="release">Release</option>
-            </select>
-          </label>
-          <button type="button" id="pauseRgb" hidden>Pause preview</button>
-          <span id="mapScale"></span>
-          <small id="rgbCaption" hidden></small>
-        </form>
+        <div id="mapTools" class="map-tools" hidden>
+          <span id="mapScale">Keys show <strong>actuation</strong> (mm)<span id="mapPreview" hidden> · Preview</span><span id="rtOffCount"></span></span>
+          <small id="rgbCaption"></small>
+          <button type="button" id="pauseRgb" title="Pause or resume the on-screen backlight preview">Pause preview</button>
+        </div>
         <p class="board-scroll-hint">Scroll sideways to see more keys.</p>
         <div class="board-scroll"><div id="keyboard" aria-label="Choose keys"><div class="waiting">Reading keyboard layout…</div></div></div>
         <div id="tuningOverview" hidden>
           <table aria-label="Keys with matching settings">
-            <thead><tr><th>Keys</th><th>Actuation</th><th>Re-press</th><th>Release</th><th class="trigger-mode">Trigger mode</th></tr></thead>
+            <thead>
+              <tr>
+                <th scope="col" id="groupCount">Keys</th>
+                <th scope="col"><button type="button" data-reading="actuation" aria-controls="keyboard" title="Show actuation on each key">Actuation</button></th>
+                <th scope="col"><button type="button" data-reading="press" aria-controls="keyboard" title="Show re-press distance on each key">Re-press</button></th>
+                <th scope="col"><button type="button" data-reading="release" aria-controls="keyboard" title="Show release distance on each key">Release</button></th>
+                <th scope="col" class="trigger-mode">Trigger mode</th>
+              </tr>
+            </thead>
             <tbody id="tuningGroups"></tbody>
           </table>
         </div>
         <div class="board-controls">
-          <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><button id="quickBoardSize" type="button" aria-controls="keyboard" hidden>Enlarge keys</button><span id="mapDetail" hidden></span><span id="keyPreview" hidden><strong></strong> <span></span></span><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
+          <div class="stagefoot"><span id="selected">Select a key to tune it</span><select id="chooseKey" aria-label="Choose a physical key"></select><button id="quickBoardSize" type="button" aria-controls="keyboard" hidden>Enlarge keys</button><span id="keyPreview" hidden><strong></strong> <span></span></span><span id="stageLabel"></span><span id="keyCount" hidden></span></div>
           <details class="selection" open><summary>Selection tools</summary>
             <div class="selection-actions" role="group" aria-label="Key selection tools">
               <button type="button" id="touchSelect" aria-pressed="false">Multi-select</button>
@@ -262,7 +261,7 @@ SOFTWARE.
               <button type="button" id="selectArrows">Arrows</button>
               <button type="button" id="invertSelection">Invert</button>
               <button type="button" id="clearSelection">Clear</button>
-              <button type="button" id="matchKeys" hidden>Select matching</button>
+              <button type="button" id="matchKeys" title="Select keys with the same displayed value" hidden>Select matching</button>
             </div>
           </details>
         </div>
@@ -375,10 +374,9 @@ SOFTWARE.
       <h3>Calibrate the keyboard</h3>
       <p>After changing switches, open Calibration. Release all keys before starting, then press each installed key fully and release it. Choose Finish calibration to return to editing.</p>
       <h3>Select and edit keys</h3>
-      <p>Overview groups keys with the same actuation, re-press and release settings. When most keys match, a dot marks the keys that differ.</p>
-      <p>Hover over a row below the keyboard to see its keys. Select the row to edit them together.</p>
-      <p>Click a key to edit it. Drag to select a group, or hold Ctrl or Shift to add keys. Use View to compare one distance across the keyboard. Double-click a key on a distance map to select all keys with that value.</p>
-      <p>Hover over a key to see its settings, or over a control to see which keys it affects. On touch screens, tap a key to see its settings below the map.</p>
+      <p>Choose Actuation, Re-press or Release in the table to compare that distance on the keys. Re-press and release distances appear only on keys with Rapid Trigger on.</p>
+      <p>Keys with the same settings share a row. Match the symbols on the keys to the rows below the keyboard. Select a row to edit all its keys together.</p>
+      <p>Click a key to edit it. Drag across keys, or hold Ctrl or Shift to add keys. Double-click a key to select every key with the same displayed value.</p>
       <p>Tab to the map and use the arrow keys to inspect a key. Press Enter to select it.</p>
       <h3>Onboard profiles</h3>
       <p>Choose an onboard slot in the toolbar, or use its keyboard shortcut.</p>

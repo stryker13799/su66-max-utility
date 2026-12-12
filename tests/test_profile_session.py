@@ -166,7 +166,7 @@ class ProfileSessionTests(unittest.TestCase):
         expect(slider).to_have_accessible_name("Actuation and reset point slider")
         self.assertFalse(page.locator(".mixed-range:visible").count())
 
-    def test_compact_distance_maps_mark_different_keys_without_zoom(self):
+    def test_phone_shows_precise_distances_without_hover_or_zoom(self):
         self.keys.extend([[2, 4, 21], [2, 5, 23], [2, 6, 28]])
         records = self.records
 
@@ -187,18 +187,47 @@ class ProfileSessionTests(unittest.TestCase):
         expect(page.locator(".key")).to_have_count(5)
         for width in (320, 390):
             page.set_viewport_size({"width":width, "height":800})
-            for metric, expected in (("actuation",["2-4"]), ("press",["2-5"]), ("release",["2-6"]), ("rapid",["2-5","2-6"])):
+            for metric, expected in [
+                ("actuation", ["0.25", "0.25", "0.275", "0.25", "0.25"]),
+                ("press", ["0.001", "0.001", "0.001", "1", "0.001"]),
+                ("release", ["0.001", "0.001", "0.001", "0.001", "1"]),
+            ]:
                 with self.subTest(width=width, metric=metric):
-                    page.locator("#mapMetric").select_option(metric)
-                    marked = page.locator(".key[data-map-difference]")
-                    expect(marked).to_have_count(len(expected))
-                    self.assertEqual(marked.evaluate_all("caps => caps.map(cap => cap.dataset.pos)"), expected)
-                    self.assertIn("repeating-linear-gradient", marked.first.evaluate("cap => getComputedStyle(cap,'::before').backgroundImage"))
-                    expect(page.locator("#mapScale")).to_contain_text("Striped keys differ from")
-                    if metric == "rapid":
-                        expect(page.locator("#mapScale")).to_have_text("Striped keys differ from 0.001 mm re-press / 0.001 mm release.")
+                    column = page.locator(f"[data-reading={metric}]")
+                    column.click()
+                    expect(column).to_have_attribute("aria-pressed", "true")
+                    expect(page.locator(".key-reading:visible")).to_have_text(expected)
                     expect(page.locator("#stage")).to_have_attribute("data-board-size","fit")
+                    expect(page.locator("#tuningGroups tr")).to_have_count(4)
         self.assertEqual(self.write_attempts, [])
+
+    def test_comparing_distances_preserves_the_visible_rows_in_a_long_profile(self):
+        self.keys.extend([[1, i, 30 + i] for i in range(10)])
+        records = self.records
+
+        def distances(target, positions, layer):
+            values = records(target, positions, layer)
+            for index, (pos, record) in enumerate(values.items()):
+                raw = bytearray.fromhex(record)
+                struct.pack_into("<H", raw, 5, 250 + index * 100)
+                values[pos] = raw.hex()
+            return values
+
+        self.records = distances
+        page = self.page
+        page.reload()
+        expect(page.locator("#tuningGroups tr")).to_have_count(12)
+        table = page.locator("#tuningOverview")
+        scroll = table.evaluate("el => { el.scrollTop = el.scrollHeight; return el.scrollTop; }")
+        self.assertGreater(scroll, 0)
+        # A locator click first scrolls the sticky header back to its original position.
+        column = page.locator("[data-reading=press]")
+        box = column.bounding_box()
+        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        expect(column).to_have_attribute("aria-pressed", "true")
+        self.assertEqual(table.evaluate("el => el.scrollTop"), scroll)
+        expect(page.locator(".key.selected .key-legend")).to_have_text("W")
+        self.assertFalse(self.write_attempts)
 
     def test_waiting_for_key_travel_keeps_lighting_controls_in_place(self):
         page = self.page
@@ -222,7 +251,7 @@ class ProfileSessionTests(unittest.TestCase):
         expect(travel).to_contain_text("mm")
         self.assertAlmostEqual(lights.bounding_box()["y"], waiting, delta=1)
 
-    def test_quick_map_switches_keep_controls_and_keyboard_in_place(self):
+    def test_changing_the_displayed_distance_keeps_controls_and_keyboard_in_place(self):
         page = self.page
         # Physical rows from the SU66 Max, including gaps and the split spacebar.
         rows = [
@@ -238,10 +267,10 @@ class ProfileSessionTests(unittest.TestCase):
         for width in (1280, 1024, 768, 651, 390, 320):
             page.set_viewport_size({"width": width, "height": 900})
             compact = width <= 650
-            anchors = ["#mapMetric", ".key", "#keyboard", "#panelTitle", "#quickHardware"]
+            anchors = ["#mapTools", ".key", "#keyboard", "#panelTitle", "#quickHardware"]
             baseline = None
-            for metric in ("rgb", "actuation", "rapid", "press", "release", "rgb"):
-                page.locator("#mapMetric").select_option(metric)
+            for metric in ("actuation", "press", "release", "actuation"):
+                page.locator(f"[data-reading={metric}]").click()
                 expect(self.picker).to_be_enabled()
                 positions = [page.locator(anchor).first.bounding_box() for anchor in anchors]
                 if baseline is None:

@@ -6,23 +6,6 @@ const interfaceMotion = (() => {
   const rgbTweens = new WeakMap();
   let galleryElement, galleryTimeline;
 
-  function tween(targets, properties, duration) {
-    if (!targets.length) return;
-    gsap.to(targets, {...properties, duration: reducedMotion.matches ? 0 : duration, ease: "power2.out", overwrite: true});
-  }
-
-  function keyPreview({show, hide, showMap, hideMap}, immediate = false) {
-    const duration = immediate ? 0 : 0.16;
-    tween(show, {opacity: 1}, duration);
-    tween(hide, {opacity: 0}, duration);
-    tween(showMap, {"--map-label-opacity": 1}, duration);
-    tween(hideMap, {"--map-label-opacity": 0}, duration);
-  }
-
-  function keyPreviewLighting(keyboard, dim, immediate) {
-    tween([keyboard], {"--keycap-dim": dim ? "54%" : "0%"}, immediate ? 0 : 0.16);
-  }
-
   function panel(element) {
     if (reducedMotion.matches || !element.hasChildNodes()) return;
     gsap.fromTo(element, {opacity: 0.95}, {
@@ -106,5 +89,5 @@ const interfaceMotion = (() => {
     animation.restart();
   }
 
-  return {keyPreview, keyPreviewLighting, panel, menu, progress, gallery, stopGallery, settleRgb, rgbFrame};
+  return {panel, menu, progress, gallery, stopGallery, settleRgb, rgbFrame};
 })();

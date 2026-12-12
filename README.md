@@ -5,7 +5,7 @@ Set the actuation depth of a single key, tune Rapid Trigger, or change an onboar
 
 **[Open the live configurator](https://su66-max-utility.vercel.app/)** · [Verified hardware and feature coverage](docs/Feature%20coverage.md)
 
-![Quick Settings with live RGB, the distances for WASD and the other 62 keys, and the controls for W](docs/images/quick-settings.png)
+![Quick Settings with RGB, actuation on each key and Rapid Trigger distances for WASD](docs/images/quick-settings.png)
 
 ## Why I built it
 
@@ -63,14 +63,16 @@ Close the preview and choose a preset in the editor to save it to the selected k
 
 ## On the keyboard
 
-**Overview.**
-In Quick Settings, the front edge of each key shows its RGB color.
-The rows below the keyboard show actuation, re-press and release distances for keys that share the same settings.
-When most keys match, a white dot marks the exceptions on the keyboard and in the list.
-In the demo, the four dotted keys are W, A, S and D.
-They actuate at 0.4 mm, release when you lift 0.15 mm and trigger again when you press down 0.15 mm.
-Hover over a key to find its row, or hover over a row to see its keys.
-Select a row to edit all its keys together.
+**Reading the keyboard.**
+In Quick Settings, the number under each key is its actuation depth in millimeters.
+The front edge shows its RGB color.
+The table groups keys by actuation, re-press, release and trigger mode.
+In the demo, look for the dots on W, A, S and D.
+Their row shows that they actuate at 0.4 mm, release when you lift 0.15 mm and trigger again when you press down 0.15 mm.
+
+Choose **Actuation**, **Re-press** or **Release** in the table header to compare that distance on every key.
+Re-press and release distances appear only on keys with Rapid Trigger enabled.
+Changing the displayed distance leaves the selected keys and their settings alone.
 On a phone, tap **Enlarge keys** for a closer look.
 
 **Actuation and Rapid Trigger.**
@@ -80,11 +82,8 @@ If their actuation distances differ, the field shows **Mixed** and the current r
 Entering a distance applies it to every selected key.
 Undo and Redo name the last edit for the active profile and show the result in the toolbar.
 
-Choose **Actuation** from the **View** menu to compare the press depth across the keyboard.
-Click a key and choose **Select matching** to select the other keys with the same setting.
-On the **Re-press + release** map, the top-left number is the re-press distance in millimeters.
-A second number at the bottom right appears when the release distance differs.
-Gray keys have Rapid Trigger turned off.
+Select a row to edit all keys with those settings.
+To select keys that match a single distance, double-click a key or choose **Select matching**.
 Turn on **Separate press and release** to edit the two distances independently.
 
 ![Rapid Trigger in the demo, with WASD enabled and a simulated key press on the travel graph](docs/images/rapid-trigger.png)

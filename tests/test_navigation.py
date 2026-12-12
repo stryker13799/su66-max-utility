@@ -152,6 +152,7 @@ class NavigationTests(unittest.TestCase):
         expect(trigger).to_be_focused()
 
         for query, destination in [
+            ("key map", "#tuningOverview [data-reading=actuation]"),
             ("rt", "#mode"),
             ("press distance", "#press"),
             ("bottom deadzone", "#bottom"),
@@ -203,7 +204,23 @@ class NavigationTests(unittest.TestCase):
         expect(page.locator("#panelTitle")).to_have_text("Advanced Keys")
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
 
-    def test_live_rgb_and_distance_maps_keep_the_selected_key_in_place(self):
+    def test_saved_distance_preferences_keep_working_without_the_view_menu(self):
+        page = self.demo()
+        for saved, reading in [("rapid", "press"), ("release", "release"), ("rgb", "actuation")]:
+            with self.subTest(saved=saved):
+                page.evaluate("v => localStorage.setItem('su66.quickMap', v)", saved)
+                page.keyboard.press("Control+k")
+                query = page.locator("#settingsQuery")
+                query.fill("distance on keys")
+                query.press("Enter")
+                expect(page.locator("#quickMap")).to_have_value(reading)
+                expect(page.locator("#quickMap option")).to_have_text(["Actuation", "Re-press", "Release"])
+                page.locator("button[data-space=keyboard]").click()
+                expect(page.locator(f"[data-reading={reading}]")).to_have_attribute("aria-pressed", "true")
+                expect(page.locator("#rgbCaption")).to_contain_text("Live RGB")
+                self.assertEqual(page.evaluate("localStorage.getItem('su66.quickMap')"), saved)
+
+    def test_changing_distances_keeps_live_rgb_and_the_selected_key_in_place(self):
         page = self.demo()
         expect(page.locator("#pauseRgb")).to_be_enabled()
         expect(page.locator("#first")).to_be_in_viewport(ratio=1)
@@ -212,14 +229,20 @@ class NavigationTests(unittest.TestCase):
         for width in (1440, 1280, 1220, 961, 768, 390, 320):
             page.set_viewport_size({"width": width, "height": 900})
             start = w.bounding_box()
-            for metric in ("rapid", "actuation", "rgb"):
-                page.locator("#mapMetric").select_option(metric)
+            for metric in ("press", "release", "actuation"):
+                column = page.locator(f"[data-reading={metric}]")
+                column.click()
+                expect(column).to_have_attribute("aria-pressed", "true")
+                expect(page.locator("#mapScale")).to_contain_text(column.inner_text().lower())
+                expect(page.locator("#rgbCaption")).to_contain_text("Live RGB")
+                expect(page.locator("#pauseRgb")).to_be_enabled()
+                expect(page.locator(".key.selected .key-legend")).to_have_text("W")
+                expect(page.locator("#undo")).to_be_disabled()
                 expect(page.locator("#profile")).to_be_enabled()
                 with self.subTest(width=width, metric=metric):
                     self.assertAlmostEqual(w.bounding_box()["x"], start["x"], delta=1)
                     self.assertAlmostEqual(w.bounding_box()["y"], start["y"], delta=1)
-                    if width > 650 and metric == "rapid":
-                        w.hover()
+                    if width > 650 and metric == "press":
                         line = page.locator("#keyPreview")
                         expect(line).to_contain_text("Actuation")
                         self.assertTrue(line.evaluate("el => el.scrollWidth <= el.clientWidth"))
@@ -232,7 +255,9 @@ class NavigationTests(unittest.TestCase):
         expect(page.locator(".key[data-different] .key-legend")).to_have_text(["W", "A", "S", "D"])
         expect(page.locator(".key[aria-description]")).to_have_count(66)
         w = page.locator('.key[data-legend="W"]')
-        expect(w).to_have_text("W")
+        expect(page.locator("#mapTools select")).to_have_count(0)
+        expect(page.locator(".key-reading:visible")).to_have_count(66)
+        expect(w.locator(".key-reading")).to_have_text("0.4")
         expect(w).to_have_accessible_name("W")
         expect(w).to_have_accessible_description("Actuation 0.4 mm · Re-press 0.15 mm · Release 0.15 mm")
         expect(page.locator('.key[data-legend="E"]')).to_have_accessible_description("Actuation 1.5 mm · Rapid Trigger off")
@@ -278,7 +303,9 @@ class NavigationTests(unittest.TestCase):
         expect(rows.first.get_by_role("button")).to_have_text("Space L, Space, Space R")
         expect(rows.first.locator("td")).to_have_text(["3 mm", "1 mm", "1 mm", "Continuous RT"])
         expect(rows.last.locator("td")).to_have_text(["0.25 mm", "0.25 mm", "0.25 mm", "Continuous RT"])
-        expect(page.locator("#keyboard")).not_to_contain_text("0.25")
+        expect(page.locator(".key-reading:visible")).to_have_count(66)
+        expect(page.locator(".key:not([data-different]) .key-reading")).to_have_text(["0.25"] * 63)
+        expect(page.locator(".key[data-different] .key-reading")).to_have_text(["3"] * 3)
         expect(page.locator(".key[data-different] .key-legend")).to_have_text(["Space L", "Space", "Space R"])
         for width in (1600, 1280, 1220, 390, 320):
             page.set_viewport_size({"width": width, "height": 768})
@@ -286,13 +313,54 @@ class NavigationTests(unittest.TestCase):
             self.assertTrue(page.locator("#tuningOverview").evaluate("el => el.scrollWidth <= el.clientWidth"))
             tools = page.locator(".board-controls")
             top = tools.bounding_box()["y"]
-            page.locator("#mapMetric").select_option("rapid")
+            page.locator("[data-reading=press]").click()
+            expect(page.locator(".key[data-different] .key-reading")).to_have_text(["1"] * 3)
             self.assertAlmostEqual(tools.bounding_box()["y"], top, delta=1)
-            page.locator("#mapMetric").select_option("rgb")
+            page.locator("[data-reading=actuation]").click()
         rows.first.click()
         expect(page.locator(".key.selected")).to_have_count(3)
         expect(page.locator("#first")).to_have_value("3")
         expect(page.locator("#press")).to_have_value("1")
+
+    def test_equal_actuation_with_different_release_distances_is_visible_without_hover(self):
+        page = self.demo(390, 844)
+        page.locator("#splitSensitivity").check()
+        page.locator("#release").fill("0.235")
+        page.locator("#release").press("Enter")
+        w = page.locator(".key[data-legend=W]")
+        a = page.locator(".key[data-legend=A]")
+        rows = page.locator("#tuningGroups tr")
+        expect(rows).to_have_count(3)
+        expect(w.locator(".key-reading")).to_have_text("0.4")
+        expect(a.locator(".key-reading")).to_have_text("0.4")
+        for index, cap in enumerate([w, a]):
+            marker = cap.get_attribute("data-different")
+            self.assertTrue(marker)
+            expect(rows.nth(index)).to_have_attribute("data-different", marker)
+        self.assertNotEqual(w.get_attribute("data-different"), a.get_attribute("data-different"))
+        expect(rows.first.locator("td")).to_have_text(["0.4 mm", "0.15 mm", "0.235 mm", "Continuous RT"])
+        page.locator("[data-reading=release]").tap()
+        expect(w.locator(".key-reading")).to_have_text("0.235")
+        expect(a.locator(".key-reading")).to_have_text("0.15")
+        expect(page.locator(".key[data-legend=E] .key-reading")).to_be_hidden()
+        expect(page.locator("#rtOffCount")).to_have_text("RT off on 62 keys")
+        expect(page.locator(".key-reading:visible")).to_have_count(4)
+        expect(page.locator("#keyPreview")).to_contain_text("W Actuation 0.4 mm · Re-press 0.15 mm · Release 0.235 mm")
+        for width in (300, 320, 390, 650, 651, 1220, 1440):
+            page.set_viewport_size({"width": width, "height": 900})
+            with self.subTest(width=width):
+                self.assertTrue(page.locator(".key:has(.key-reading:visible)").evaluate_all("""keys => keys.every(key => {
+                    const cap = key.getBoundingClientRect();
+                    const range = document.createRange();
+                    range.selectNodeContents(key.querySelector(".key-reading"));
+                    const text = range.getBoundingClientRect();
+                    return text.width > 0 && cap.left <= text.left && text.right <= cap.right;
+                })"""))
+        page.locator("#matchKeys").click()
+        expect(page.locator(".key.selected")).to_have_count(1)
+        page.locator("[data-reading=actuation]").click()
+        page.locator("#matchKeys").click()
+        expect(page.locator(".key.selected")).to_have_count(4)
 
     def test_phone_overview_keeps_slider_in_place_when_a_group_splits(self):
         page = self.demo(320, 720)
