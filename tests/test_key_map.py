@@ -1,5 +1,6 @@
 """Exercise the actual keyboard editor with two known switch records."""
 
+import re
 import struct
 import threading
 import time
@@ -70,18 +71,18 @@ class KeyMapTests(unittest.TestCase):
             self.assertEqual(batches, [[[2, 2], [2, 3]]])
             overview = page.get_by_role("table", name="Keys with matching settings")
             rapid = overview.get_by_role("row").filter(has_text="Continuous RT")
-            expect(rapid.locator("td")).to_have_text(["0.275 mm", "Continuous RT", "0.325 mm", "0.425 mm"])
+            expect(rapid.locator("td")).to_have_text(["0.275 mm", "0.325 mm", "0.425 mm", "Continuous RT"])
             expect(overview.get_by_text("Rapid Trigger off")).to_be_visible()
-            readings = w.locator(".key-values span:visible")
-            expect(readings).to_have_text(["0.275", "0.325", "0.425"])
-            expect(e.locator(".key-values span:visible")).to_have_text(["2"])
+            expect(w).to_have_accessible_description("Actuation 0.275 mm · Re-press 0.325 mm · Release 0.425 mm")
+            expect(e).to_have_accessible_description("Actuation 2 mm · Rapid Trigger off")
+            expect(page.locator(".key[data-different]")).to_have_count(0)
             page.locator("#release").fill("0.405")
-            expect(rapid.locator("td").last).to_have_text("0.405 mm")
-            expect(readings).to_have_text(["0.275", "0.325", "0.405"])
-            expect(w.locator(".key-values [data-edited]")).to_have_text("0.405")
+            expect(rapid.locator("[data-edited]")).to_have_text("0.405 mm")
+            expect(w).to_have_accessible_description("Actuation 0.275 mm · Re-press 0.325 mm · Release 0.405 mm, unsaved preview")
+            expect(w).to_have_attribute("data-preview", "")
             view.focus()
             view.select_option("actuation")
-            expect(readings).to_have_count(0)
+            expect(w).not_to_have_attribute("aria-description", re.compile(".+"))
             expect(page.locator("#matchKeys")).to_be_visible()
             expect(w).to_have_attribute("data-value","0.275")
             expect(e).to_have_attribute("data-value","2")

@@ -242,16 +242,12 @@ SOFTWARE.
           <button type="button" id="pauseRgb" hidden>Pause preview</button>
           <span id="mapScale"></span>
           <small id="rgbCaption" hidden></small>
-          <div id="mapLegend" hidden>
-            <span class="depth">Actuation</span><span class="repress">↓ Re-press</span><span class="release">↑ Release</span>
-            <span>All in mm</span>
-          </div>
         </form>
         <p class="board-scroll-hint">Scroll sideways to see more keys.</p>
         <div class="board-scroll"><div id="keyboard" aria-label="Choose keys"><div class="waiting">Reading keyboard layout…</div></div></div>
         <div id="tuningOverview" hidden>
           <table aria-label="Keys with matching settings">
-            <thead><tr><th>Select keys</th><th>Actuation</th><th class="trigger-mode">Trigger mode</th><th>Re-press</th><th>Release</th></tr></thead>
+            <thead><tr><th>Keys</th><th>Actuation</th><th>Re-press</th><th>Release</th><th class="trigger-mode">Trigger mode</th></tr></thead>
             <tbody id="tuningGroups"></tbody>
           </table>
         </div>
@@ -379,8 +375,8 @@ SOFTWARE.
       <h3>Calibrate the keyboard</h3>
       <p>After changing switches, open Calibration. Release all keys before starting, then press each installed key fully and release it. Choose Finish calibration to return to editing.</p>
       <h3>Select and edit keys</h3>
-      <p>In Overview, the first number on each key is its actuation depth. With Rapid Trigger on, the next two numbers show how far to press again (↓) and release (↑). All distances are in millimeters.</p>
-      <p>Select a row below the keyboard to edit keys with matching settings together.</p>
+      <p>Overview groups keys with the same actuation, re-press and release settings. When most keys match, a dot marks the keys that differ.</p>
+      <p>Hover over a row below the keyboard to see its keys. Select the row to edit them together.</p>
       <p>Click a key to edit it. Drag to select a group, or hold Ctrl or Shift to add keys. Use View to compare one distance across the keyboard. Double-click a key on a distance map to select all keys with that value.</p>
       <p>Hover over a key to see its settings, or over a control to see which keys it affects. On touch screens, tap a key to see its settings below the map.</p>
       <p>Tab to the map and use the arrow keys to inspect a key. Press Enter to select it.</p>

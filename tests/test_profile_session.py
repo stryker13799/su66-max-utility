@@ -200,6 +200,28 @@ class ProfileSessionTests(unittest.TestCase):
                     expect(page.locator("#stage")).to_have_attribute("data-board-size","fit")
         self.assertEqual(self.write_attempts, [])
 
+    def test_waiting_for_key_travel_keeps_lighting_controls_in_place(self):
+        page = self.page
+        page.set_viewport_size({"width": 320, "height": 900})
+        travel = page.locator("#motionRange")
+        expect(travel).to_contain_text("mm")
+
+        def no_sample(route):
+            if route.request.post_data_json["action"] == "telemetry":
+                route.fulfill(json={"value": {"depth": None, "scan": None, "frame": None}})
+            else:
+                route.fallback()
+
+        page.route("**/api", no_sample)
+        page.locator("#chooseKey").select_option("2-3")
+        expect(self.picker).to_be_enabled()
+        expect(travel).to_be_empty()
+        lights = page.locator("#quickHardware")
+        waiting = lights.bounding_box()["y"]
+        page.unroute("**/api", no_sample)
+        expect(travel).to_contain_text("mm")
+        self.assertAlmostEqual(lights.bounding_box()["y"], waiting, delta=1)
+
     def test_quick_map_switches_keep_controls_and_keyboard_in_place(self):
         page = self.page
         # Physical rows from the SU66 Max, including gaps and the split spacebar.

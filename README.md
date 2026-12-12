@@ -5,7 +5,7 @@ Set the actuation depth of a single key, tune Rapid Trigger, or change an onboar
 
 **[Open the live configurator](https://su66-max-utility.vercel.app/)** · [Verified hardware and feature coverage](docs/Feature%20coverage.md)
 
-![Quick Settings with actuation on each RGB key, re-press and release on WASD, and the controls for W](docs/images/quick-settings.png)
+![Quick Settings with live RGB, the distances for WASD and the other 62 keys, and the controls for W](docs/images/quick-settings.png)
 
 ## Why I built it
 
@@ -64,12 +64,13 @@ Close the preview and choose a preset in the editor to save it to the selected k
 ## On the keyboard
 
 **Overview.**
-In Quick Settings, read each RGB key from top to bottom.
-The first number is the actuation depth in millimeters.
-Keys with Rapid Trigger on also show the re-press distance (↓) and the release distance (↑), even when they match.
-In the demo, W actuates at 0.4 mm, releases after you lift it 0.15 mm and triggers again when you press it down 0.15 mm.
-The table below the map groups keys with matching settings.
-Hover over a row to find its keys on the keyboard, or select the row to edit those keys together.
+In Quick Settings, the front edge of each key shows its RGB color.
+The rows below the keyboard show actuation, re-press and release distances for keys that share the same settings.
+When most keys match, a white dot marks the exceptions on the keyboard and in the list.
+In the demo, the four dotted keys are W, A, S and D.
+They actuate at 0.4 mm, release when you lift 0.15 mm and trigger again when you press down 0.15 mm.
+Hover over a key to find its row, or hover over a row to see its keys.
+Select a row to edit all its keys together.
 On a phone, tap **Enlarge keys** for a closer look.
 
 **Actuation and Rapid Trigger.**

@@ -23,7 +23,7 @@ This comparison uses the connected keyboard, SparkLink's deployed November 27, 2
 | Search settings | Find a screen or control by keyword with Search settings, Ctrl+K or ⌘K, even before connecting a keyboard. |
 | Calibration | Check which keys need calibration, track the current session on the keyboard map and verify key presses in Input Tester. |
 | Quick Settings | Adjust the key backlight's brightness, animation speed, effect and LED banks, and choose a supported USB polling rate. Pause the on-screen RGB preview independently of the keyboard. |
-| Selection and key map | Read actuation and both Rapid Trigger distances on the RGB keys, switch to a single distance map or select keys by dragging, choosing WASD or clicking a row of matching settings. |
+| Selection and key map | See live RGB and compare actuation, re-press and release by key group. White dots mark exceptions when most keys match. Select a row to edit its keys together, drag across keys or choose a single distance map. |
 | Actuation Point | Set the fixed trigger depth and top/bottom dead zones for the selected keys, apply quick presets, or expand the inline tuning guide. Fixed actuation and reset use one linked depth on this firmware. |
 | Rapid Trigger | Select continuous or interval triggering and set the initial actuation, with plain-English explanations, stability tips for ultra-low values, and one-click presets. Edit both distances together or turn on Separate press and release. |
 | Input Tester | Watch any pressed key live across the whole board without selecting it first, track 66-key switch coverage, measure A/D counter-strafe overlap or gap, and inspect peak travel and hold duration in the keystroke log. |

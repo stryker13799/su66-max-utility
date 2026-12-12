@@ -86,7 +86,8 @@
     selectionTools.querySelector("summary").textContent = additive ? "Multi-select on" : "Selection tools";
     node("stageLabel").textContent = active === "calibration" || calibrating() ? "Calibration applies to all keys"
       : active === "lighting" && !lightingPaint ? "" : multiple && touch.matches
-      ? (additive ? "Tap keys to add or remove them" : "Tap a key to edit it")
+      ? (additive ? "Tap keys to add or remove them" : tuningViews.has(active) ? "Tap a key or a row to edit it" : "Tap a key to edit it")
+      : tuningViews.has(active) ? "Drag across keys or select a row. Hold Ctrl or Shift to add keys."
       : multiple ? "Drag to select keys. Hold Ctrl or Shift to add more."
       : active === "tester" ? (window.su66Demo?.active ? "Press a key to simulate its travel" : "Press a key to see its travel and actuation")
       : "Choose a key to edit its assignment";

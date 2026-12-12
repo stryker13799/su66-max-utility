@@ -57,7 +57,12 @@ body[data-view=quick] #motionSwitch { display:block; height:106px; }
 .motion-readout { flex-wrap: wrap; margin-top: 12px; }
 .meter .reading { margin: 0; }
 .meter .reading strong { font-size: clamp(25px,2.5vw,33px); }
-.motion-reference { display: grid; gap: 3px; font-size: 11px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.motion-reference {
+  /* Reserve all three readings while switching keys or waiting for a sample. */
+  display: grid; align-content: center; gap: 3px; min-height: calc(3lh + 6px);
+  font-size: 11px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums;
+}
+.motion-reference span:empty { display: none; }
 #motionThreshold:not(:empty)::before {
   content: ""; display: inline-block; width: 8px; height: 2px; margin: 0 5px 3px 0; background: var(--accent);
 }
