@@ -27,7 +27,8 @@ This comparison uses the connected keyboard, SparkLink's deployed November 27, 2
 | Actuation Point | Set the fixed trigger depth and top/bottom dead zones for the selected keys, apply quick presets, or expand the inline tuning guide. Fixed actuation and reset use one linked depth on this firmware. |
 | Rapid Trigger | Select continuous or interval triggering and set the initial actuation, with plain-English explanations, stability tips for ultra-low values, and one-click presets. Edit both distances together or turn on Separate press and release. |
 | Input Tester | Watch any pressed key live across the whole board without selecting it first, track 66-key switch coverage, measure A/D counter-strafe overlap or gap, and inspect peak travel and hold duration in the keystroke log. |
-| Remap | Edit the base layer and three Fn layers with ordinary keys, Ctrl/Shift/Alt/Win combinations, media, mouse, keyboard-control, profile, lighting and macro assignments, or press a physical key to assign it directly. |
+| Remap | Search or drag keyboard, media, mouse, device, profile, lighting and macro actions onto the base layer or three Fn layers. |
+| Shortcuts | Record or build a combination, review it, then assign it to the keyboard or save it locally for reuse. |
 | Advanced Keys | Configure Dynamic Keystroke, Multi-Point Trigger, Mod Tap, Toggle, End Trigger, SOCD and Rapid Switch with inline explanations and on-board badges. The four SOCD choices are last-input priority, first-key priority, second-key priority and neutral output. |
 | Macros | Record or edit key-down and key-up events, delays, repetitions and playback behavior with a live onboard memory meter, then bind a slot to a key. |
 | RGB Settings | Set effects, brightness, speed, direction, palette, color correction and custom colors for the key backlight or underglow. The key backlight's upper/lower banks have separate power controls. |
@@ -36,6 +37,11 @@ This comparison uses the connected keyboard, SparkLink's deployed November 27, 2
 | Polling rate diagnostics | Read the firmware setting and active Windows USB keyboard endpoint descriptors. Import raw USB 2.0 analyzer captures to measure host IN-token frequency. |
 | Updates and Interface | Check the hosted deployment or installed launcher, open the manufacturer’s firmware updater, and choose the startup page and the distance shown on keys in Quick Settings. |
 | Profiles | Switch or rename onboard profiles, edit a profile hotkey from the top bar, undo or redo supported edits, and export or import SU66 Max Utility and SparkLink profile files. |
+
+Remap uses the keyboard’s active Windows or macOS layout for shortcuts.
+A combination holds one ordinary key and up to four modifiers, without separate left and right sides.
+The symbol shortcuts use US key positions, and the emoji shortcut opens the operating system’s picker.
+Discord shortcuts need the app in focus, and the suggested OBS bindings require matching hotkeys in OBS.
 
 The local switch catalogue includes 77 manufacturer entries from four groups for this board.
 SU66 Max Utility's native v2 backup includes the current Windows or macOS keymap's four layers, per-key tuning and switch presets, advanced bindings, RGB and macros.
@@ -56,6 +62,7 @@ Restoring a different preset asks for confirmation and marks only the affected s
 - Hardware write-and-readback tests covered fixed actuation and linked reset, Rapid Trigger, an Fn2 remap, RGB brightness, Mod Tap with undo/redo and a recorded two-step macro.
 - On both lighting zones, a browser test changed brightness, selected an effect and palette slot, edited the color, applied and cleared an individual LED override, and reread the saved values after a page reload.
 - The L1 effect returned the selected RGB value in the board's live frame; optical LED brightness was not measured.
+- Browser tests with simulated devices covered recording a shortcut, saving it for reuse, assigning to one key by dragging and protecting advanced bindings.
 - Profile shortcuts come from the active onboard keymap.
 - Simulated-device tests switched OS layouts between remap reads and writes, restored changed presets from both file types, and checked that a v1 file preserved the installed presets.
 - Both native SU66 Max Utility and SparkLink profile files went through export/import tests against the connected device.

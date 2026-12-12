@@ -159,6 +159,11 @@ class NavigationTests(unittest.TestCase):
             ("polling", "#hw-rate"),
             ("mac", "#hw-system"),
             ("layer assignments", "#layerReferenceTitle"),
+            ("mouse actions", "#assignMouse"),
+            ("keyboard shortcuts", "#newShortcut"),
+            ("emoji", "#assignSymbols"),
+            ("record keys", "#remapListen"),
+            ("changelog", "#recentChanges"),
             ("switches", "#switchSearch"),
             ("per key rgb", "#individualLighting"),
             ("underglow", "#area"),
@@ -186,6 +191,77 @@ class NavigationTests(unittest.TestCase):
         search.press("Enter")
         expect(page.get_by_role("button", name="Start calibration")).to_be_visible()
         expect(page.locator("#hwCalibrate")).to_have_attribute("data-active", "false")
+
+    def test_search_for_app_shortcuts_and_review_a_recording_before_applying(self):
+        page = self.demo()
+        search = page.get_by_role("combobox", name="Search settings")
+        for query, action in [("OBS", "F13"), ("Discord", "Toggle mute")]:
+            page.keyboard.press("Control+k")
+            search.fill(query)
+            search.press("Enter")
+            expect(page.locator("#assignmentSearch")).to_have_value(query)
+            expect(page.locator(".remap-choices")).to_contain_text(action)
+        page.locator("#assignmentSearch").fill("paste")
+        expect(page.get_by_role("button", name="Paste Ctrl + V", exact=True)).to_be_visible()
+        page.locator("#remapListen").click()
+        page.keyboard.press("Control+v")
+        dialog = page.get_by_role("dialog", name="Create shortcut")
+        expect(dialog.locator("kbd")).to_have_text(["Ctrl", "V"])
+        dialog.get_by_role("button", name="Cancel").click()
+        expect(page.locator("#code")).to_have_text("W")
+        expect(page.locator("#undo")).to_be_disabled()
+        page.locator("#remapListen").click()
+        page.keyboard.press("ShiftRight")
+        expect(dialog.locator("kbd")).to_have_text("R Shift")
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        page.locator("#remapListen").click()
+        page.keyboard.press("Control+v")
+        dialog.get_by_role("button", name="Assign to W").click()
+        expect(page.locator('#keyboard [data-legend="W"]')).to_have_attribute("data-layer-action", "Ctrl+V")
+        expect(page.locator("#undo")).to_be_enabled()
+        page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+        toolbar = page.locator(".toolbar").bounding_box()
+        self.assertGreater(page.locator("#keyboard").bounding_box()["y"], toolbar["y"] + toolbar["height"])
+
+    def test_remap_saves_the_last_edit_before_starting_a_new_shortcut(self):
+        page = self.demo()
+        page.locator('nav [data-tab="remap"]').click()
+        page.locator("#assignment-5").click()
+        page.locator("#newShortcut").click()
+        expect(page.locator("#undo")).to_be_enabled()
+        dialog = page.get_by_role("dialog", name="Create shortcut")
+        expect(dialog).to_be_visible()
+        dialog.get_by_role("button", name="Cancel").click()
+        expect(page.locator("#code")).to_have_text("B")
+        page.locator("#clearSelection").click()
+        expect(page.locator("#code")).to_have_text("Select a key")
+        page.locator("#assignShortcuts").click()
+        caps = page.locator('#keyboard [data-legend="Caps"]')
+        page.get_by_role("button", name="Copy Ctrl + C", exact=True).drag_to(caps)
+        expect(caps).to_have_attribute("data-layer-action", "Ctrl+C")
+        expect(page.locator('#keyboard [data-legend="W"]')).to_have_attribute("data-layer-action", "B")
+
+    def test_build_shortcut_on_small_touch_screen_without_changing_the_keyboard(self):
+        page = self.demo(320, 640)
+        page.get_by_role("button", name="Search settings").tap()
+        search = page.get_by_role("combobox", name="Search settings")
+        search.fill("keyboard shortcuts")
+        search.press("Enter")
+        layers = page.locator("#remapLayers button")
+        self.assertEqual(layers.first.bounding_box()["y"], layers.last.bounding_box()["y"])
+        page.locator("#newShortcut").tap()
+        dialog = page.get_by_role("dialog", name="Create shortcut")
+        dialog.get_by_role("checkbox", name="Ctrl").tap()
+        dialog.get_by_role("searchbox", name="Find a key").fill("F13")
+        dialog.get_by_role("button", name="F13", exact=True).tap()
+        expect(dialog.locator("kbd")).to_have_text(["Ctrl", "F13"])
+        expect(dialog.get_by_role("button", name="Assign to W")).to_be_in_viewport(ratio=1)
+        dialog.get_by_role("button", name="Save for reuse").tap()
+        expect(page.locator("[data-custom]")).to_have_text("Ctrl + F13")
+        expect(page.locator("#undo")).to_be_disabled()
+        self.assertIsNone(page.evaluate("localStorage.getItem('su66.remapShortcuts')"))
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
 
     def test_search_on_touch_and_discard_guard(self):
         page = self.demo(390, 844)

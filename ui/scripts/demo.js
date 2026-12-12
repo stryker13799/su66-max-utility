@@ -27,9 +27,16 @@ window.su66Demo = (() => {
   };
   const DEMO_GROUPS = {
     Media: { 8425: "Volume up", 8426: "Volume down", 8418: "Mute", 8397: "Play / pause", 8373: "Next track", 8374: "Previous track" },
-    Mouse: { 16640: "Left mouse button", 16896: "Right mouse button", 17152: "Middle mouse button" },
+    Mouse: {
+      16384: "Release mouse", 16640: "Left click", 16896: "Right click", 17152: "Middle click",
+      17408: "Forward", 17664: "Back", 17920: "Move left", 18176: "Move right",
+      18432: "Move up", 18688: "Move down", 18945: "Scroll up", 19201: "Scroll down",
+    },
+    System: { 4434: "Mission Control", 4905: "Task Manager", 6151: "Show desktop", 6152: "File Explorer", 6165: "Run" },
+    Layers: { 0: "Disabled", 1: "Pass through", 61696: "Base layer", 61697: "Fn 1", 61698: "Fn 2", 61699: "Fn 3" },
+    Macros: Object.fromEntries(Array.from({length:16}, (_, i) => [62720 + i, "Macro " + (i+1)])),
     Lighting: { 62215: "Toggle keyboard lighting", 62208: "Next lighting effect", 62210: "Brightness up", 62211: "Brightness down", 62212: "Increase effect speed", 62213: "Decrease effect speed" },
-    Keyboard: { 61957: "Activate profile 1", 61958: "Activate profile 2", 61959: "Activate profile 3", 61960: "Activate profile 4", 61953: "Windows layout", 61954: "Mac layout", 61697: "Fn 1", 61698: "Fn 2", 61699: "Fn 3" },
+    "Keyboard controls": { 61957: "Activate profile 1", 61958: "Activate profile 2", 61959: "Activate profile 3", 61960: "Activate profile 4", 61953: "Windows layout", 61954: "Mac layout", 61961: "Lock Windows key" },
   };
   const WASD = new Set(["2-2", "3-1", "3-2", "3-3"]);
   const posKey = (r, c) => r + "-" + c;

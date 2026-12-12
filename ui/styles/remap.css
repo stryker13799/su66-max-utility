@@ -1,0 +1,181 @@
+body[data-view=remap] :is(.key-workspace,.section-top) {
+  width: 100%; max-width: 970px; margin-inline: auto;
+}
+body[data-view=remap] .toolbar { top: 0; }
+body[data-view=remap]:where([data-connection=online]) #stage {
+  --board-width: 100%;
+  display: grid; grid-template-columns: minmax(0,1fr) auto;
+  gap: 12px 16px; padding: 8px 0 0; border: 0;
+}
+body[data-view=remap] #stage[hidden] { display: none; }
+body[data-view=remap] #stage > * { grid-column: 1 / -1; min-width: 0; }
+body[data-view=remap] #stage #remapLayers { grid-column: 1; margin: 0; }
+body[data-view=remap] #stage #layerReference { grid-column: 2; margin: 0; border: 0; }
+body[data-view=remap] #layerReference summary { font-size: 13px; color: var(--muted); }
+body[data-view=remap] #stage #layerReference[open] { grid-column: 1 / -1; border-block: 1px solid var(--line); }
+body[data-view=remap] #stage .board-scroll { padding: 0 0 6px; }
+body[data-view=remap] #stage .board-controls { width: 100%; }
+body[data-view=remap] #stage #keyboard .key {
+  display: grid; grid-template-columns: minmax(0,1fr); align-content: center; justify-items: center;
+  gap: 3px; border-radius: 5px; font-weight: 600; font-size: 14px;
+}
+body[data-view=remap] #stage .key.mod .key-legend { font-size: min(13px,1.7cqw); }
+body[data-view=remap] #stage .key:is([data-layer-action],[data-drop])::after {
+  width: 100%; margin: 0; padding: 0 2px; box-sizing: border-box; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; font-size: clamp(10px,1.28cqw,12px); font-weight: 600; line-height: 1.12;
+}
+body[data-view=remap] #stage #keyboard .key[data-drop] {
+  box-shadow: inset 0 0 0 2px #68e2c3; background: #1c4640; color: white; border-color: #68e2c3;
+}
+body[data-view=remap] #stage .key[data-drop]::after { content: attr(data-drop); color: #98ffdf; }
+body[data-view=remap] .editor:has(.remap-palette) { border: 1px solid var(--line); padding: 0; }
+body[data-view=remap] .editor:has(.remap-palette) .message-line { margin: 0; padding: 10px 16px; }
+.remap-palette { display: grid; grid-template-columns: 150px minmax(0,1fr); }
+.remap-picker-head {
+  display: flex; align-items: center; gap: 14px; grid-column: 1 / -1;
+  padding: 12px 16px; border-bottom: 1px solid var(--line);
+}
+.remap-assignment { min-width: 0; }
+.remap-assignment label { display: block; font-size: 13px; color: var(--muted); }
+.remap-assignment output { display: block; font-size: 17px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
+#fields #resetAssignment { color: var(--muted); border: 1px solid var(--line); background: transparent; }
+#fields #resetAssignment:enabled:hover { color: var(--accent); }
+.remap-search-tools { display: flex; min-width: 0; margin-left: auto; align-items: center; gap: 8px; }
+.remap-palette #assignmentSearch { width: min(22vw,280px); min-width: 0; height: 38px; }
+#fields #remapListen { min-height: 38px; background-color: var(--raised); white-space: nowrap; }
+#fields #remapListen:hover { background-color: var(--hover); }
+.remap-categories {
+  display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--line); padding: 9px;
+}
+#fields .remap-categories button {
+  min-height: 34px; text-align: left; border-radius: 5px; padding: 5px 10px;
+  font-size: 14px; color: var(--muted); background: transparent; font-weight: 500;
+}
+#fields .remap-categories button:hover { background: var(--raised); color: var(--ink); }
+#fields .remap-categories button[aria-pressed=true] {
+  font-weight: 600; color: var(--accent); background: var(--selected); box-shadow: none;
+}
+.remap-choices {
+  min-width: 0; height: clamp(340px,40dvh,440px); padding: 14px 18px 18px; overflow: auto;
+  scrollbar-width: thin; scroll-padding: 14px; scrollbar-color: #606565 transparent;
+}
+.remap-choices h3 { color: var(--muted); font-size: 13px; font-weight: 600; line-height: 18px; margin: 0 0 7px; }
+.remap-row:not([hidden]) + h3 { margin-top: 16px; }
+.remap-choices p { margin: -1px 0 9px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.remap-row { display: flex; flex-wrap: wrap; gap: 5px; }
+#fields .remap-row button, #fields #newShortcut, #bindingDialog button {
+  min-height: 36px; min-width: 36px; padding: 6px 10px;
+  line-height: 1.35; border-radius: 5px; font-weight: 550; font-size: 14px;
+}
+#fields .remap-row button[data-code] { background: #343839; cursor: grab; }
+#fields .remap-row button[data-code]:hover { background: #444a4b; }
+#fields .remap-row button[data-code]:active { cursor: grabbing; }
+#fields .remap-row button[data-code][aria-pressed=true] { background: var(--selected); color: var(--accent); }
+.remap-row kbd {
+  display: block; color: var(--muted); font: inherit; font-size: 12px; margin-top: 2px;
+  background: none; border: 0; box-shadow: none; padding: 0;
+}
+#fields #newShortcut { min-height: 38px; white-space: nowrap; color: var(--accent); border: 1px solid var(--selected-line); }
+#fields #newShortcut:hover { background: var(--selected); }
+.saved-shortcut { display: flex; }
+#fields .saved-shortcut button[data-code] { border-radius: 5px 0 0 5px; }
+#fields .saved-shortcut button:last-child { border-radius: 0 5px 5px 0; padding: 0 6px; font-size: 17px; color: var(--muted); }
+.remap-matches { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#bindingDialog { width: min(720px,calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 22px; overflow: auto; }
+#bindingDialog h2 { font-size: 21px; line-height: 1.25; margin: 0; }
+#bindingDialog p { color: var(--muted); font-size: 14px; margin: 8px 0 16px; }
+.binding-bar,.binding-controls,.binding-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.binding-bar { background: var(--rail); padding: 10px; border-radius: 7px; }
+.binding-bar output { display: flex; align-items: center; flex: 1; flex-wrap: wrap; gap: 6px; }
+.binding-bar output span { color: var(--muted); }
+.binding-bar kbd {
+  background: var(--raised); padding: 6px 10px; border-radius: 5px; font: inherit; font-weight: 600; box-shadow: inset 0 -2px #fff2;
+}
+.binding-controls { margin: 16px 0 12px; }
+.binding-controls label { cursor: pointer; position: relative; }
+.binding-controls input[type=checkbox] { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.binding-controls span {
+  display: block; border-radius: 5px; border: 1px solid var(--line); padding: 9px 11px;
+  font-size: 14px; font-weight: 550; background: var(--raised);
+}
+.binding-controls input:checked + span, #bindingDialog button[aria-pressed=true] {
+  color: var(--accent); background: var(--selected); border-color: var(--selected-line);
+}
+.binding-controls input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.binding-controls input[type=search] { flex: 1 0 140px; width: 100%; height: 40px; }
+#bindingDialog .remap-choices { padding: 6px 2px; min-height: 0; height: min(265px,32dvh); }
+#bindingDialog .remap-row button[hidden] { display: none; }
+#bindingDialog .remap-row button:hover { background: var(--hover); }
+.binding-actions { padding-top: 14px; border-top: 1px solid var(--line); justify-content: flex-end; }
+.binding-actions button:first-child { margin-right: auto; }
+.binding-actions button:last-child { color: var(--accent-ink); background: var(--accent); }
+
+@container workspace (min-width: 735px) {
+  body[data-view=remap] #stage .board-controls:has(.selection:not([hidden])) { grid-template-columns: minmax(0,1fr) auto; }
+  body[data-view=remap] .stagefoot { font-size: 13px; }
+}
+@media (min-width: 901px) and (max-height: 920px) {
+  body[data-view=remap] #workspace { padding-bottom: 10px; }
+  body[data-view=remap] .section-top { margin-block: 12px 6px; }
+}
+@media (min-width: 901px) and (max-height: 845px) {
+  body[data-view=remap] #stage:not([data-board-size=fit]) .key { height: 39px; }
+  body[data-view=remap] #stage { gap: 8px 12px; padding-top: 0; margin-bottom: 10px; }
+  #fields .remap-categories { padding-block: 6px; gap: 1px; }
+  #fields .remap-categories button { min-height: 28px; padding-block: 4px; flex: 1; }
+  #fields .remap-choices { min-height: 0; height: clamp(274px,100dvh - 446px,340px); }
+  .remap-picker-head { padding-block: 9px; }
+}
+@media (max-width: 790px) {
+  .remap-palette { grid-template-columns: 1fr; }
+  .remap-picker-head { flex-wrap: wrap; gap: 8px; padding: 12px; }
+  .remap-search-tools { order: 1; width: 100%; margin: 0; }
+  #fields #newShortcut { margin-left: auto; }
+  .remap-palette #assignmentSearch { flex: 1 1 0; height: 44px; }
+  .remap-categories {
+    display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2px;
+    padding: 6px; border: 0; border-bottom: 1px solid var(--line);
+  }
+  #fields .remap-categories button { text-align: center; font-size: 13px; padding: 4px; }
+  .remap-choices { padding: 12px; height: auto; min-height: 260px; max-height: 400px; }
+  #fields .remap-palette button, #fields #newShortcut, #fields #remapListen, #bindingDialog button { min-height: 44px; }
+  #fields .remap-row button, #bindingDialog .remap-row button { min-width: 44px; }
+  body[data-view=remap] #stage { gap: 8px; }
+  body[data-view=remap] #stage #remapLayers,
+  body[data-view=remap] #stage #layerReference { grid-column: 1 / -1; }
+  body[data-view=remap] #stage #remapBank { width: auto; margin-right: auto; }
+  body[data-view=remap] #stage #remapLegend { display: none; }
+  body[data-view=remap] #stage #remapLayers button { min-height: 44px; padding-inline: 10px; }
+  body[data-view=remap] #stage #layerReference summary { padding: 5px 0; }
+  #bindingDialog { padding: 16px; }
+  .binding-bar output { flex-basis: 120px; }
+  .binding-controls input[type=search] { height: 44px; flex-basis: 100%; }
+  .binding-controls label { flex: 1; text-align: center; }
+  .binding-controls span { padding: 11px 4px; }
+}
+@media (max-width: 420px) {
+  #fields #remapListen { max-width: 106px; white-space: normal; }
+  #bindingDialog .remap-choices { height: min(230px,28dvh); }
+  .binding-actions { display: grid; grid-template-columns: 1fr 1.5fr; }
+  .binding-actions button:first-child { margin: 0; }
+  .binding-actions button:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 375px) {
+  body[data-view=remap] #stage #remapLayers { gap: 2px; }
+  body[data-view=remap] #stage #remapLayers button { min-width: 44px; padding-inline: 6px; }
+  body[data-view=remap] #stage #remapBank { font-size: 12px; }
+  #fields #newShortcut { padding-inline: 7px; font-size: 13px; }
+  .remap-assignment { flex: 1; }
+  .binding-bar output { flex-basis: 100%; }
+}
+@media (max-width: 790px) and (max-height: 745px) {
+  #bindingDialog { padding: 12px; }
+  #bindingDialog p { margin-block: 6px 10px; font-size: 13px; }
+  #bindingDialog .remap-choices { height: clamp(105px,100dvh - 504px,210px); }
+  .binding-bar { padding: 6px; }
+  .binding-controls { margin-block: 10px 6px; }
+  .binding-actions { padding-top: 9px; }
+}
+@media (forced-colors: active) {
+  #fields .remap-palette button[aria-pressed=true], .binding-controls input:checked + span { outline: 2px solid Highlight; }
+}

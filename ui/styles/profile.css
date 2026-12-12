@@ -186,13 +186,6 @@ body[data-view=advanced] #fields > .field { max-width: 560px; }
   .profile-identity, .profile-light, .profile-file-formats section { padding: 14px; }
   .macro-settings { grid-template-columns: minmax(0,1fr); }
 }
-.remap-picker-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }
-.remap-search-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-.remap-assignment { display:grid; gap:2px; min-width:0; }
-.remap-assignment label,.remap-matches { color:var(--muted); font-size:13px; }
-.remap-assignment output { font-size:19px; font-weight:600; overflow-wrap:anywhere; }
-.remap-palette #assignmentSearch { min-height:40px; width:min(240px,100%); max-width:100%; }
-#remapListen { min-height:40px; white-space:nowrap; }
 .advanced-head-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; max-width:620px; }
 .advanced-head-bar .field { flex:1 1 260px; margin:0; }
 #fields .danger-subtle { color:#ffb1ab; border:1px solid #5c3230; background:rgba(255, 139, 130, 0.08); }
@@ -205,19 +198,6 @@ body[data-view=advanced] #fields > .field { max-width: 560px; }
 .macro-memory-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; font-size:12px; font-weight:600; }
 .macro-memory-bar { height:6px; border-radius:99px; background:#121415; overflow:hidden; }
 .macro-memory-fill { height:100%; width:100%; background:var(--accent); transform:scaleX(0); transform-origin:left; }
-.remap-categories { display:flex; align-items:center; flex-wrap:wrap; gap:2px 5px; padding:12px 0 8px; margin-bottom:8px; border-bottom:1px solid var(--line); }
-#fields .remap-categories button { min-height:36px; padding:3px 9px; background:transparent; color:var(--muted); }
-#fields .remap-categories button[aria-pressed=true] { color:var(--ink); background:var(--raised); box-shadow:inset 0 -2px var(--accent); }
-.remap-choices { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(156px,100%),1fr)); gap:5px; max-height:290px; overflow:auto; scrollbar-width:thin; padding:4px; margin-inline:-4px; }
-.remap-choices.keyboard-choices { grid-template-columns:repeat(auto-fill,minmax(76px,1fr)); }
-#fields .remap-choices button { min-height:36px; padding:5px 7px; line-height:1.25; overflow-wrap:anywhere; }
-#fields .keyboard-choices button { overflow-wrap:normal; }
-.remap-matches:not(:empty) { display:block; margin-top:8px; }
-@media(max-width:650px) {
-  .remap-palette #assignmentSearch { width:100%; }
-  #fields :is(.remap-categories,.remap-choices) button { min-height:44px; }
-  .remap-choices { grid-template-columns:repeat(2,minmax(0,1fr)); }
-}
 
 .build-details { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .build-details summary { cursor: pointer; width: fit-content; }

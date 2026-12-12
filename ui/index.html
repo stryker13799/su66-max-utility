@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="motion.css">
   <link rel="stylesheet" href="editor.css">
   <link rel="stylesheet" href="profile.css">
+  <link rel="stylesheet" href="remap.css">
 </head>
 <body data-view="quick" data-connection="connecting">
   <!-- Tabler Icons
@@ -348,6 +349,7 @@ SOFTWARE.
     <ul id="strokeResults" aria-label="Preset comparison"></ul>
   </dialog>
 
+  <dialog id="bindingDialog" aria-labelledby="bindingTitle"></dialog>
   <dialog id="shortcutDialog" aria-labelledby="shortcutTitle">
     <div class="panelhead"><h2 id="shortcutTitle">Profile shortcuts</h2><form method="dialog"><button type="submit" aria-label="Close profile shortcuts">Close</button></form></div>
     <p id="shortcutContext"></p>
@@ -392,6 +394,7 @@ SOFTWARE.
   <script src="studio.js"></script>
   <script src="compare.js"></script>
   <script src="hardware.js"></script>
+  <script src="remap.js"></script>
   <script src="updates.js"></script>
   <script src="shell.js"></script>
   <script src="search.js"></script>

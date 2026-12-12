@@ -34,7 +34,13 @@
     {view:"lighting", name:"Per-key colors", words:"individual key colour custom paint", zone:0, paint:true, target:"#individualLighting"},
     {view:"lighting", name:"Underglow", words:"strip leds bottom lighting", zone:1, target:"#area"},
     {view:"lighting", name:"Individual underglow LEDs", words:"strip paint custom color", zone:1, paint:true, target:"#individualLighting"},
-    {view:"remap", help:"Change key assignments and Fn layers", words:"keymap mapping bind rebind media mouse", target:"#assignmentSearch"},
+    {view:"remap", help:"Change key assignments and Fn layers", words:"keymap mapping bind rebind media", target:"#assignmentSearch"},
+    {view:"remap", name:"Keyboard shortcuts", words:"copy cut paste undo redo ctrl cmd hotkey chord modifier combination", category:"Shortcuts", target:"#newShortcut"},
+    {view:"remap", name:"Discord shortcuts", words:"mute deafen microphone", filter:"Discord", target:"#assignmentSearch"},
+    {view:"remap", name:"OBS Studio hotkeys", words:"stream record scene shortcut", filter:"OBS", target:"#assignmentSearch"},
+    {view:"remap", name:"Record keys", words:"record shortcut combination chord", target:"#remapListen"},
+    {view:"remap", name:"Mouse actions", words:"cursor pointer move scroll click wheel", category:"Mouse", target:"#assignMouse"},
+    {view:"remap", name:"Symbols and emoji picker", words:"emojis special characters punctuation", category:"Symbols", target:"#assignSymbols"},
     {view:"remap", name:"Layer assignments", words:"fn function layer shortcuts", target:"#layerReferenceTitle"},
     {view:"advanced", help:"Configure multi-action keys and key pairs", words:"binding"},
     ...advancedModes.slice(1).map((name, i) => ({
@@ -55,6 +61,7 @@
     {view:"interface", help:"Choose the startup page and distance shown on keys", words:"display preferences launch startup", target:"#startup"},
     {view:"interface", name:"Distance on keys in Quick Settings", words:"default key map startup", target:"#quickMap"},
     {view:"updates", help:"Check the app version and firmware", words:"update sparklink build upgrade"},
+    {view:"updates", name:"What’s new", words:"changes release notes changelog", target:"#recentChanges"},
     {view:"gamepad", help:"Check gamepad support", words:"controller"},
   ];
   let results, selected;
@@ -109,7 +116,12 @@
     }
     await openView(item.view, item.zone, item.paint);
     if (!board || tab !== item.view || (item.zone !== undefined && (area !== item.zone || lightingPaint !== Boolean(item.paint)))) return;
+    if (item.category) $("assign" + item.category)?.click();
     const target = item.target && (document.querySelector(item.target) || (item.view === "switches" ? $("hwSwitch") : null));
+    if (item.filter && target) {
+      target.value = item.filter;
+      target.dispatchEvent(new Event("input"));
+    }
     const details = target?.closest("details");
     if (details) details.open = true;
     if (!target || !target.getClientRects().length || target.disabled) {

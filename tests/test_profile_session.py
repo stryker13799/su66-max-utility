@@ -19,6 +19,7 @@ class ProfileSessionTests(unittest.TestCase):
         self.keys = [[2, 2, 26], [2, 3, 8]]
         self.maps = [{"2-2":26,"2-3":8} for _ in range(2)]
         self.fn_maps = [{"2-2":58,"2-3":59} for _ in range(2)]
+        self.bindings = {}
         self.actuation = [800, 1200]
         self.backlight = [3,0,80,0,0,0]
         self.connected = True
@@ -79,7 +80,7 @@ class ProfileSessionTests(unittest.TestCase):
         elif action == "snapshot":
             value = self.records(data["target"],[f"{r}-{c}" for r,c in data["positions"]],data["layer"])
             if data.get("withBindings"):
-                value = {"records":value,"bindings":{}}
+                value = {"records":value,"bindings":{pos:self.bindings[pos] for pos in value if pos in self.bindings}}
         elif action == "save_selection":
             if data["originals"] != self.records(data["target"],data["originals"],data["layer"]):
                 return route.fulfill(json={"error":"A selected key changed on the keyboard. Reload the selection."})
@@ -379,13 +380,14 @@ class ProfileSessionTests(unittest.TestCase):
         page.locator('[data-tab="remap"]').click()
         page.locator('#remapLayers [data-layer="1"]').click()
         expect(page.locator("#code")).to_have_text("HID 1234")
-        page.get_by_text("Modifier combination",exact=True).click()
-        page.get_by_label("Ctrl",exact=True).check()
-        page.get_by_label("Combination key").select_option("4")
-        page.get_by_role("button",name="Use combination").click()
+        page.locator("#newShortcut").click()
+        dialog = page.get_by_role("dialog", name="Create shortcut")
+        dialog.get_by_label("Ctrl", exact=True).check()
+        dialog.get_by_role("group", name="Combination key").get_by_role("button", name="A", exact=True).click()
+        dialog.get_by_role("button", name="Assign to W").click()
         expect(self.undo).to_be_enabled()
         self.assertEqual(self.fn_maps[0]["2-2"],0x1104)
-        page.get_by_role("button",name="Use factory assignment · F1").click()
+        page.get_by_role("button",name="Reset to factory assignment · F1").click()
         expect(page.locator("#saveStatus")).to_have_text("Saved to keyboard")
         self.assertEqual(self.fn_maps[0]["2-2"],58)
         page.locator("#selectAll").click()
@@ -394,6 +396,66 @@ class ProfileSessionTests(unittest.TestCase):
         expect(page.locator("#saveStatus")).to_have_text("Saved to keyboard")
         self.assertEqual(self.fn_maps[0],{"2-2":6,"2-3":6})
         self.assertEqual(self.maps[0],{"2-2":26,"2-3":8})
+
+    def test_shortcut_recording_and_reuse_only_write_on_assignment(self):
+        page = self.page
+        page.locator('[data-tab="remap"]').click()
+        page.locator("#remapListen").click()
+        page.keyboard.down("Control")
+        expect(page.locator("#remapListen")).to_have_attribute("aria-pressed", "true")
+        page.keyboard.press("v")
+        page.keyboard.up("Control")
+        dialog = page.get_by_role("dialog", name="Create shortcut")
+        expect(dialog.locator("kbd")).to_have_text(["⌃ Ctrl", "V"])
+        expect(page.locator("#code")).to_have_text("W")
+        dialog.get_by_role("button", name="Record", exact=True).click()
+        page.keyboard.press("Control+k")
+        expect(dialog.locator("kbd")).to_have_text(["⌃ Ctrl", "K"])
+        dialog.get_by_role("button", name="Save for reuse").click()
+        expect(page.locator("[data-custom]")).to_have_text("⌃ Ctrl + K")
+        page.reload()
+        page.locator('[data-tab="remap"]').click()
+        page.locator("#assignmentSearch").fill("ctrl+k")
+        expect(page.locator("[data-custom]")).to_be_visible()
+        self.assertEqual(self.write_attempts, [])
+        page.locator("[data-custom]").click()
+        expect(self.undo).to_be_enabled()
+        self.assertEqual(self.maps[0]["2-2"], 0x110E)
+        page.get_by_role("button", name="Remove ⌃ Ctrl + K from saved shortcuts").click()
+        expect(page.locator("[data-custom]")).to_have_count(0)
+        page.locator("#assignmentSearch").fill("Cmd+V")
+        paste = page.get_by_role("button", name="Paste ⌘ Cmd + V", exact=True)
+        expect(paste).to_be_visible()
+        self.assertEqual(self.write_attempts, ["save_selection"])
+        paste.click()
+        expect(self.undo).to_have_accessible_name("Undo Remap on W in macOS Base, ⌘ Cmd + V to ⌃ Ctrl + K (1 · Daily)")
+        self.assertEqual(self.maps[0]["2-2"], 0x1819)
+
+    def test_drop_targets_one_key_and_checks_the_current_mapping_before_writing(self):
+        page = self.page
+        page.locator('[data-tab="remap"]').click()
+        page.locator("#selectAll").click()
+        expect(page.locator("#code")).to_have_text("Mixed assignments")
+        page.locator("#assignMouse").click()
+        left = page.get_by_role("button", name="Move left", exact=True)
+        left.drag_to(page.locator('#keyboard [data-legend="E"]'))
+        expect(self.undo).to_be_enabled()
+        self.assertEqual(self.maps[0], {"2-2": 26, "2-3": 17920})
+        self.undo.click()
+        expect(self.redo).to_be_enabled()
+        self.assertEqual(self.maps[0], {"2-2": 26, "2-3": 8})
+        writes = self.write_attempts.copy()
+        self.maps[0]["2-2"] = 4
+        left.drag_to(page.locator('#keyboard [data-legend="W"]'))
+        expect(page.locator("#message")).to_contain_text("keymap changed")
+        self.assertEqual(self.write_attempts, writes)
+        self.assertEqual(self.maps[0]["2-2"], 4)
+        self.bindings["2-3"] = 3
+        left.drag_to(page.locator('#keyboard [data-legend="E"]'))
+        expect(page.get_by_text("Advanced binding in use")).to_be_visible()
+        expect(page.locator("#code")).to_have_count(0)
+        self.assertEqual(self.write_attempts, writes)
+        self.assertEqual(self.maps[0]["2-3"], 8)
 
     def reconnect_after(self, action, change, verified=()):
         self.drop_action = action

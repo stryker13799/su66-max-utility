@@ -302,7 +302,6 @@ textarea { resize: vertical; max-width: 100%; }
 .unit,.hint,.message-line { color: var(--muted); font-size: 12px; }
 .graphfoot { color: var(--ink); font-size: 13px; }
 .unit { margin-left: -5px; }
-.chord { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:12px 0; }
 #fields details { margin:12px 0; }
 #fields summary { cursor:pointer; color:var(--muted); }
 body[data-view=quick] .panels { grid-template-columns:minmax(0,1.2fr) minmax(255px,1fr); }

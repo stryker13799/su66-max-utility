@@ -104,8 +104,20 @@ Quick Settings reads the live LED frame from the board.
 Switching profiles restores that slot’s effects, brightness and palettes for both the key backlight and the underglow.
 On firmware `0.1.3.0`, colors painted onto individual keys or strip LEDs are shared across profiles.
 
+**Remap.**
+Choose Base or one of the three Fn layers.
+Select the keys you want to change, then click an action, or drag an action onto just one key.
+Search for a key, an action like `Paste`, or a shortcut like `Ctrl+V`.
+The original legend stays on the key with the new assignment underneath.
+
+Use **Record keys** to try a combination before assigning it.
+If Windows or macOS intercepts the shortcut, use **New shortcut** to pick the modifiers and key by hand.
+**Save for reuse** adds the combination to this browser’s shortcut list without changing the keyboard.
+**Assign** writes it to the active onboard profile.
+
+![Remap with Paste assigned to Caps and the shortcut list open](docs/images/remap.png)
+
 **Other controls.**
-Remap covers the base layer and three Fn layers.
 Advanced Keys includes Mod Tap, Dynamic Keystroke, SOCD and Rapid Switch.
 There are also 16 macro slots, switch selection, profile-file import and export, and a handoff to SparkLink for firmware updates.
 The coverage notes identify which functions were exercised on hardware. [Feature coverage](docs/Feature%20coverage.md)

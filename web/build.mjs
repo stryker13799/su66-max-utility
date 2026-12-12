@@ -12,8 +12,8 @@ async function copyFile(source, target) {
 await mkdir(join(out, "runtime"), { recursive: true });
 await mkdir(join(out, "protocol"), { recursive: true });
 const assets = {
-  styles: ["studio.css","motion.css","editor.css","profile.css"],
-  scripts: ["demo.js","studio.js","compare.js","motion.js","interface-motion.js","shell.js","search.js","hardware.js","advanced.js","polling.js","updates.js","vendor-profile.js"],
+  styles: ["studio.css","motion.css","editor.css","profile.css","remap.css"],
+  scripts: ["demo.js","studio.js","compare.js","motion.js","interface-motion.js","shell.js","search.js","hardware.js","remap.js","advanced.js","polling.js","updates.js","vendor-profile.js"],
   vendor: ["vendor-sdk.js","gsap.min.js","ThirdParty.txt"],
   assets: ["su66-max.webp","observed-effects.webp"],
 };

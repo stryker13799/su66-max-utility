@@ -230,7 +230,7 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             expect(page.locator(".live-pressed")).to_have_count(0)
             expect(page.locator("#rgbCaption")).to_be_visible()
 
-            # Remap "Press key to assign": cancel on click and cancel automatically on tab switch
+            # Record keys cancels on a second click or a tab switch.
             page.locator('nav [data-tab="remap"]').click()
             listen = page.locator("#remapListen")
             listen.click()
@@ -336,6 +336,11 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             expect(jump_key.locator(".key-legend")).to_have_text("G")
             expect(jump_key).to_have_attribute("data-layer-action", "Profile 1")
             title.click()
+            page.locator("#remapListen").click()
+            page.locator("#layerSearch").click()
+            page.keyboard.type("G")
+            expect(page.locator("#layerSearch")).to_have_value("G")
+            expect(page.locator("#bindingDialog")).to_be_hidden()
             page.set_viewport_size({"width": 390, "height": 844})
             search = page.get_by_role("searchbox", name="Filter layer assignments by key or action")
             search.fill("volume")
@@ -348,7 +353,7 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             page.get_by_role("button", name="Edit Fn 1 + G, assigned to Activate profile 1").click()
             expect(page.locator("#code")).to_be_focused()
             expect(page.get_by_text("Assignment for G", exact=True)).to_be_visible()
-            page.get_by_role("button", name="Use factory assignment · Pass through").click()
+            page.get_by_role("button", name="Reset to factory assignment · Pass through").click()
             expect(title).to_have_text("Fn 1 assignments (3)")
             expect(page.locator("#layerMatches")).to_have_text("0 matches")
             page.get_by_role(
