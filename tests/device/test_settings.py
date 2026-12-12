@@ -3,7 +3,7 @@
 import struct
 import unittest
 
-from studio import Board, word
+from studio import Board, Studio, word
 
 
 class MemoryBoard(Board):
@@ -124,6 +124,31 @@ class RemapBankTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "keymap changed"):
             self.board.save_selection(self.edit)
         self.assertEqual(self.mapping, [26, 26])
+
+    def test_layer_includes_behaviors_and_rechecks_the_bank_after_reading_them(self):
+        studio = Studio()
+        studio._board = self.board
+        self.board.handle = object()
+        data = dict(session=self.board.session, profile=0, layer=0, withSystem=True)
+        calls = []
+
+        def packet(command):
+            if command[:2] == [6, 1]:
+                calls.append(command[2:])
+                if len(calls) == 2:
+                    self.bank = 1
+                return bytes([*command, 3])
+            return self.packet(command)
+
+        self.board.packet = packet
+        plain = studio.request("layer", data)["value"]
+        self.assertEqual(calls, [])
+        data["withBindings"] = True
+        annotated = studio.request("layer", data)["value"]
+        self.assertEqual(annotated["mapping"], plain["mapping"])
+        self.assertEqual(annotated["bindings"], {"2-2": 3})
+        self.assertEqual(calls, [[2, 2]])
+        self.assertIn("keymap changed", studio.request("layer", data)["error"])
 
     def test_save_verifies_original_bank(self):
         self.assertEqual(self.board.save_selection(self.edit), 1)

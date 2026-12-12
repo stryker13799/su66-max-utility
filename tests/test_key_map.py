@@ -176,7 +176,7 @@ class KeyMapTests(unittest.TestCase):
             page.get_by_role("button",name="Edit W · Mod Tap").click()
             recovery = page.locator("#fields").get_by_role("button", name="Reload page")
             expect(recovery).to_be_visible()
-            expect(page.locator("#message")).to_have_text("Advanced Keys unavailable")
+            expect(page.locator("#message")).to_have_text("Key behavior unavailable")
             with page.expect_navigation():
                 recovery.click()
             expect(page.locator("#quickEffect")).to_be_enabled()

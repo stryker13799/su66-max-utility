@@ -18,7 +18,10 @@ let snapshotView,
   editorGeneration = 0,
   explicitMacroSequence = "";
 function editorView() {
-  return board && [board.session, board.profile, tab, key[0], key[1], selectedMacro].join("/");
+  if (!board) return null;
+  const target = [board.session, board.profile, tab, posId(key)];
+  if (tab === "macros") target.push(remapSystem, layer, layerMap[posId(key)]?.[0], selectedMacro);
+  return target.join("/");
 }
 function currentView(view, generation) {
   return generation === editorGeneration && view === editorView();
@@ -85,7 +88,7 @@ function commitNumber(input, update) {
     update(input.valueAsNumber);
   };
 }
-function editorInput(title, input, parent = $("fields")) {
+function editorInput(title, input, parent = $("assignmentEditor")) {
   const row = document.createElement("div"),
     text = document.createElement("label");
   row.className = "field";
@@ -199,7 +202,6 @@ function newBinding(mode) {
 function templateOutput(code, mode) {
   return (code >= 4 && code <= 115) || (mode !== 5 && code >= 224 && code <= 230) ? code : null;
 }
-const advancedBadges = ["", "DKS", "MPT", "MT", "TGL", "END", "SOCD", "RS"];
 const advancedGuides = {
   1: "Assign up to four outputs across one press and release. Choose the depth for each tap and use the Hold boxes to keep an output active between points.",
   2: "Trigger up to three outputs in order as the key crosses each depth.",
@@ -229,7 +231,8 @@ function bindingPreview(pos, cfg) {
   const detail = [advancedModes[cfg.mode] || "Firmware binding"];
   if (partner) detail.push("Paired with " + physical(partner));
   const outputs = cfg.codes?.filter(Boolean).map(code => label(code));
-  if (outputs?.length) detail.push("Outputs " + [...new Set(outputs)].join(", "));
+  if (cfg.mode === 3 && outputs.length === 2) detail.push("Tap " + outputs[0] + " · Hold " + outputs[1]);
+  else if (outputs?.length) detail.push("Outputs " + [...new Set(outputs)].join(", "));
   return {positions: positions.join(" "), detail: detail.join("\n")};
 }
 function paintAdvancedBadges() {
@@ -238,9 +241,7 @@ function paintAdvancedBadges() {
     const pos = cap.dataset.pos;
     const raw = advancedSnapshot.bindings[pos];
     const cfg = raw ? decodeBinding(raw) : {mode: 0};
-    const badge = advancedBadges[cfg.mode];
-    if (badge) cap.dataset.advBadge = badge;
-    else cap.removeAttribute("data-adv-badge");
+    assignmentBindings[pos] = cfg.mode;
     if (cfg.mode) {
       const preview = bindingPreview(pos, cfg);
       cap.dataset.advancedDetail = preview.detail;
@@ -250,15 +251,18 @@ function paintAdvancedBadges() {
       delete cap.dataset.advancedPositions;
     }
   }
+  highlight();
+  remapPicker.updateHeader();
+  renderLayerReference();
 }
 function showAdvanced() {
   clearKeyPreview();
   const cfg = advancedBinding;
   paintAdvancedBadges();
-  $("fields").replaceChildren();
+  $("assignmentEditor").replaceChildren();
   const dirty = () => markEditorDirty(cfg, initialBinding);
   if (initialBinding.mode >= advancedModes.length) {
-    $("fields").textContent = "This key has a firmware-specific binding that this editor cannot modify.";
+    $("assignmentEditor").textContent = "This key has a firmware-specific binding that this editor cannot modify.";
     return;
   }
   const modes = advancedModes.map((name, i) => [i, name]).filter(([i]) => i !== 7 || advancedSnapshot.rapidSwitch);
@@ -266,12 +270,12 @@ function showAdvanced() {
     advancedBinding = mode === initialBinding.mode ? structuredClone(initialBinding) : newBinding(mode);
     showAdvanced();
     markEditorDirty(advancedBinding, initialBinding);
-    ($("edit-binding") || $("fields").querySelector(".binding-choice"))?.focus({preventScroll:true});
+    ($("edit-binding") || $("assignmentEditor").querySelector(".binding-choice"))?.focus({preventScroll:true});
   }
   if (cfg.mode === 0) {
-    const index = hwNode("div", $("fields"), undefined, "advanced-index");
+    const index = hwNode("div", $("assignmentEditor"), undefined, "advanced-index");
     const choices = hwNode("section", index);
-    hwHeading(choices, "Add a binding to " + label(key[2]));
+    hwHeading(choices, "Choose how " + physical() + " works");
     for (const [mode, name] of modes.slice(1)) {
       const button = hwButton(choices, name, () => chooseMode(mode));
       button.className = "binding-choice";
@@ -294,28 +298,28 @@ function showAdvanced() {
       button.dataset.previewDetail = preview.detail;
       button.dataset.previewPositions = preview.positions;
     }
-    if (!configured.querySelector("button")) hwNode("p", configured, "This profile has no advanced bindings.", "hint");
+    if (!configured.querySelector("button")) hwNode("p", configured, "No keys have a custom behavior yet.", "hint");
     return;
   }
-  const headBar = hwNode("div", $("fields"), undefined, "advanced-head-bar");
-  editorSelect("Binding", modes, cfg.mode, (value) => chooseMode(Number(value)), headBar);
-  const isSavedBinding = initialBinding.mode !== 0;
-  const removeBtn = editorButton(isSavedBinding ? "Remove binding" : "Cancel", () => {
-    if (isSavedBinding) {
+  const headBar = hwNode("div", $("assignmentEditor"), undefined, "advanced-head-bar");
+  editorSelect("Binding", modes.slice(1), cfg.mode, (value) => chooseMode(Number(value)), headBar);
+  const removeBtn = editorButton(initialBinding.mode ? "Remove behavior" : "Cancel", () => {
+    if (initialBinding.mode) {
       const partnerEntry =
         initialBinding.mode >= 6 && initialBinding.partner?.length === 2
           ? board.keys.find(([r, c]) => r === initialBinding.partner[0] && c === initialBinding.partner[1])
           : null;
       const prompt = partnerEntry
         ? "Remove this paired binding from both " + physical() + " and " + physical(partnerEntry) + "?"
-        : "Remove the advanced binding from " + physical() + "?";
+        : "Remove " + advancedModes[initialBinding.mode] + " from " + physical() + "?";
       if (!window.confirm(prompt)) return;
     }
     chooseMode(0);
   }, headBar);
+  removeBtn.id = "removeBehavior";
   removeBtn.className = "danger-subtle";
   if (advancedGuides[cfg.mode]) {
-    hwNode("p", $("fields"), advancedGuides[cfg.mode], "adv-explainer");
+    hwNode("p", $("assignmentEditor"), advancedGuides[cfg.mode], "adv-explainer");
   }
   const outputs = (titles) =>
     titles.forEach((title, i) => {
@@ -340,7 +344,7 @@ function showAdvanced() {
     depths(["Shallow point", "Deep point"]);
     const scroller = document.createElement("div");
     scroller.style.overflowX = "auto";
-    $("fields").append(scroller);
+    $("assignmentEditor").append(scroller);
     const table = document.createElement("table");
     table.className = "dks-timeline";
     table.style.cssText = "width:100%;text-align:center;border-spacing:2px;font-size:12px";
@@ -435,12 +439,12 @@ function showAdvanced() {
           dirty();
         },
       );
-      const help = hwNode("p", $("fields"), socdPriorityHelp[cfg.priority] || "", "hint");
+      const help = hwNode("p", $("assignmentEditor"), socdPriorityHelp[cfg.priority] || "", "hint");
       help.id = "socdPriorityHelp";
     }
     const maxDelay = Math.max(50, cfg.time || 0);
     timing("Switch delay", maxDelay);
-    hwNode("p", $("fields"), "Delay before switching outputs, from 0 to " + maxDelay + " ms.", "hint");
+    hwNode("p", $("assignmentEditor"), "Delay before switching outputs, from 0 to " + maxDelay + " ms.", "hint");
   }
 }
 export async function advancedRender() {
@@ -472,32 +476,44 @@ export async function advancedApply() {
   markEditorDirty(advancedBinding, initialBinding);
   if (!changed()) {
     if (!advancedBinding.mode) showAdvanced();
-    notice("Advanced binding saved and verified");
+    else $("removeBehavior").textContent = "Remove behavior";
+    notice("Key behavior saved and verified");
   }
 }
 
 const recordedUsages = typeof domCodeToHid !== "undefined" ? domCodeToHid : new Map();
 
+function syncMacroTarget() {
+  const button = $("assignMacro");
+  if (!button) return;
+  const code = 62720 + selectedMacro;
+  const assigned = layerMap[posId(key)][0] === code;
+  const blocked = assignmentBindings[posId(key)];
+  button.disabled = assigned || Boolean(blocked) || !macroRecord.events.length || !editorReady();
+  button.textContent = blocked ? (advancedModes[blocked] || "Key behavior") + " on " + physical()
+    : assigned ? "Assigned to " + physical() : "Assign Macro " + (selectedMacro + 1) + " to " + physical();
+}
 function macroDirty() {
   const single = $("saveUnmatched");
   if (single) single.hidden = !hasNewUnmatchedSteps();
   markEditorDirty(macroRecord, macroSnapshot.record);
+  syncMacroTarget();
 }
 function showMacro() {
-  const root = $("fields");
+  const root = $("assignmentEditor");
   root.replaceChildren();
   const cfg = macroRecord;
+  const code = 62720 + selectedMacro;
+  $("assignMacro")?.remove();
+  hwButton($("assignmentHeader"), "", () => remapPicker.assignToKey(code, key)).id = "assignMacro";
+  syncMacroTarget();
   const settings = hwNode("div", root, undefined, "macro-settings");
   editorSelect(
     "Macro slot",
     Array.from({ length: macroSnapshot.count }, (_, i) => [i, "Macro " + (i + 1)]),
     selectedMacro,
     (v) => {
-      navigate(async () => {
-        selectedMacro = Number(v);
-        macroPage = 0;
-        await macroRender();
-      });
+      navigate(() => macroRender(Number(v)));
       if (changed()) $("edit-macro-slot").value = selectedMacro;
     }, settings,
   );
@@ -518,7 +534,7 @@ function showMacro() {
       cfg.repeat = v;
       macroDirty();
     }, settings);
-  if (macroModeHelp[cfg.mode]) hwNode("p", root, macroModeHelp[cfg.mode], "hint macro-mode-help");
+  if (cfg.mode && macroModeHelp[cfg.mode]) hwNode("p", root, macroModeHelp[cfg.mode], "hint macro-mode-help");
   const usedTotal = (macroSnapshot.capacity - macroSnapshot.available) + cfg.events.length;
   const memWrap = hwNode("div", root, undefined, "macro-memory");
   const memTop = hwNode("div", memWrap, undefined, "macro-memory-head");
@@ -533,7 +549,7 @@ function showMacro() {
   memBar.setAttribute("aria-valuenow", String(memPct));
   const memFill = hwNode("div", memBar, undefined, "macro-memory-fill");
   interfaceMotion.progress(memFill, memPct / 100);
-  hwNode("h3", root, "Sequence", "sequence-title");
+  const sequence = hwNode("h3", root, "Sequence", "sequence-title");
   const tools = hwNode("div", root, undefined, "macro-actions");
   editorButton(
     "Add step",
@@ -554,6 +570,7 @@ function showMacro() {
     tools,
   );
   const record = editorButton("Record keystrokes", startRecording, tools);
+  tools.prepend(sequence, record);
   const single = editorButton(
     "Save unmatched events",
     () => {
@@ -646,7 +663,7 @@ function showMacro() {
     record.disabled = true;
   }
   const list = hwNode("div", root, undefined, "macro-steps");
-  if (!cfg.events.length) hwNode("p", list, "No steps yet. Record keystrokes or add a step.", "macro-empty");
+  if (!cfg.events.length) hwNode("p", list, "Record keystrokes or add a press and release to assign this macro.", "macro-empty");
   const pages = Math.ceil(cfg.events.length / 12);
   macroPage = Math.max(0, Math.min(macroPage, pages - 1));
   if (pages > 1) {
@@ -719,7 +736,8 @@ function showMacro() {
       step[2] = v;
       macroDirty();
     });
-    row.append(delay, document.createTextNode("ms"));
+    const timing = hwNode("label", row, undefined, "macro-delay");
+    timing.append("Delay ", delay, " ms");
     if (i > 0)
       editorButton(
         "↑",
@@ -745,13 +763,23 @@ function showMacro() {
     );
     list.append(row);
   });
-  const hint = document.createElement("p");
-  hint.className = "hint";
-  hint.textContent = "Assign Macro " + (selectedMacro + 1) + " to a key or Fn layer. ";
-  hwButton(hint, "Open Remap", () => openView("remap"));
-  root.append(hint);
+  const targets = board.keys.filter(k => layerMap[posId(k)][0] === code).map(physical);
+  const layerName = layer ? "Fn " + layer : "Base";
+  const info = hwNode("div", root, undefined, "macro-targets");
+  settings.after(info);
+  if (assignmentBindings[posId(key)]) {
+    hwNode("span", info, "Remove the behavior on " + physical() + " before assigning a macro.");
+    hwButton(info, "Edit behavior", () => openView("advanced"));
+  }
+  if (targets.length) hwNode("span", info, layerName + " · " + targets.join(", "));
+  if (cfg.events.length || targets.length) hwNode("span", info, "Edits affect every key that uses Macro " + (selectedMacro + 1) + ".");
+  root.append(memWrap);
 }
-export async function macroRender() {
+export async function macroRender(slot) {
+  // Follow a new key's assignment, but keep a manually selected slot when returning.
+  if (slot === undefined && snapshotView !== editorView()) slot = remapPicker.macroSlot(layerMap[posId(key)][0]);
+  if (slot !== undefined) selectedMacro = slot;
+  macroPage = 0;
   const view = editorView(),
     generation = ++editorGeneration;
   const snapshot = await api("macro_read", { slot: selectedMacro });

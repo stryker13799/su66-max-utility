@@ -34,20 +34,20 @@
     {view:"lighting", name:"Per-key colors", words:"individual key colour custom paint", zone:0, paint:true, target:"#individualLighting"},
     {view:"lighting", name:"Underglow", words:"strip leds bottom lighting", zone:1, target:"#area"},
     {view:"lighting", name:"Individual underglow LEDs", words:"strip paint custom color", zone:1, paint:true, target:"#individualLighting"},
-    {view:"remap", help:"Change key assignments and Fn layers", words:"keymap mapping bind rebind media", target:"#assignmentSearch"},
+    {view:"remap", help:"Change key assignments and Fn layers", words:"remap keymap mapping bind rebind media", target:"#assignmentSearch"},
     {view:"remap", name:"Keyboard shortcuts", words:"copy cut paste undo redo ctrl cmd hotkey chord modifier combination", category:"Shortcuts", target:"#newShortcut"},
     {view:"remap", name:"Discord shortcuts", words:"mute deafen microphone", filter:"Discord", target:"#assignmentSearch"},
     {view:"remap", name:"OBS Studio hotkeys", words:"stream record scene shortcut", filter:"OBS", target:"#assignmentSearch"},
-    {view:"remap", name:"Record keys", words:"record shortcut combination chord", target:"#remapListen"},
+    {view:"remap", name:"Record shortcut", words:"record keys combination chord", target:"#remapListen"},
     {view:"remap", name:"Mouse actions", words:"cursor pointer move scroll click wheel", category:"Mouse", target:"#assignMouse"},
     {view:"remap", name:"Symbols and emoji picker", words:"emojis special characters punctuation", category:"Symbols", target:"#assignSymbols"},
     {view:"remap", name:"Layer assignments", words:"fn function layer shortcuts", target:"#layerReferenceTitle"},
-    {view:"advanced", help:"Configure multi-action keys and key pairs", words:"binding"},
+    {view:"advanced", help:"Configure multi-action keys and key pairs", words:"advanced keys binding pair", target:"#assignBehaviors"},
     ...advancedModes.slice(1).map((name, i) => ({
       view:"advanced", name, target:'.binding-choice[data-preview-title="' + name + '"], #edit-binding',
-      words:["dks", "mpt", "modtap hold", "toggle", "end", "snap tap snaptap last input priority", "rappysnappy"][i],
+      words:behaviorKeywords[i],
     })),
-    {view:"macros", help:"Record and edit keystroke sequences", words:"macro repeat delays"},
+    {view:"macros", help:"Record and edit keystroke sequences", words:"macro repeat delays", target:"#edit-macro-slot"},
     {view:"profiles", help:"Manage onboard profile slots", words:"profile switch"},
     {view:"profiles", name:"Profile name", words:"rename", target:"#profileName"},
     {view:"profiles", name:"Profile shortcuts", words:"hotkey fn slot change", target:"#profileShortcut"},
@@ -99,10 +99,10 @@
       option.id = "search-result-" + index;
       option.setAttribute("role", "option");
       option.setAttribute("aria-selected", "false");
-      option.append(document.querySelector('nav [data-tab="' + item.view + '"] svg').cloneNode(true));
+      option.append(document.querySelector('nav [data-tab="' + navView(item.view) + '"] svg').cloneNode(true));
       const text = hwNode("div", option);
       hwNode("strong", text, item.name || titles[item.view]);
-      hwNode("small", text, item.help || titles[item.view]);
+      hwNode("small", text, item.help || titles[navView(item.view)]);
       option.onclick = () => go(item);
     });
     list.scrollTop = 0;

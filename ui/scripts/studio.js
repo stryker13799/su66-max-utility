@@ -116,9 +116,9 @@ const titles = {
   quick: "Quick Settings",
   tuning: "Actuation Point",
   rt: "Rapid Trigger",
-  remap: "Remap",
+  remap: "Key assignments",
   lighting: "RGB Settings",
-  advanced: "Advanced Keys",
+  advanced: "Key behavior",
   macros: "Macros",
   device: "General settings",
   calibration: "Calibration",
@@ -144,7 +144,10 @@ let layer = 0,
   snapshots = {},
   layerMap = {},
   lastFrame = 0;
-const keyTabs = new Set(["quick", "tuning", "rt", "remap", "advanced"]);
+const navView = view => ["advanced", "macros"].includes(view) ? "remap" : view;
+const inAssignments = () => navView(tab) === "remap";
+const keyTabs = new Set(["quick", "tuning", "rt", "remap", "advanced", "macros"]);
+let assignmentBindings = {};
 const bulkTab = () =>
   ["quick", "tuning", "rt", "remap"].includes(tab) || (tab === "switches" && !calibrating()) ||
   (tab === "lighting" && area === 0 && lightingPaint);
@@ -289,6 +292,7 @@ let saveTimer,
   saveError = "",
   interruptedEdit = null,
   activeJob = null;
+const behaviorKeywords = ["dks", "mpt", "modtap tap and hold", "toggle", "end", "snap tap snaptap last input priority", "rappysnappy"];
 const advancedModes = [
   "No binding",
   "Dynamic Keystroke",
@@ -741,6 +745,7 @@ async function job(task) {
     } else if (board && editDeltas.length) pushHistory({ slot: board.profile, edits: editDeltas });
     editDeltas = [];
     busy = false;
+    $("fields").style.minHeight = "";
     syncControls();
     if (((refocus && tab === focusTab) || navTarget?.dataset.tab === tab || historyButton) && document.activeElement === document.body) {
       const control = focused.isConnected ? focused : focused.id ? $(focused.id) : null;
@@ -877,16 +882,21 @@ function highlight() {
       b.classList.remove("needs-calibration", "calibrated-new");
       b.removeAttribute("aria-description");
     }
-    if (tab !== "advanced") b.removeAttribute("data-adv-badge");
+    const mode = inAssignments() && assignmentBindings[b.dataset.pos];
     const mapped = layerMap[b.dataset.pos];
-    const remapped = tab === "remap" && mapped && mapped[0] !== mapped[1];
-    b.classList.toggle("remapped", Boolean(remapped));
+    const remapped = inAssignments() && mapped && mapped[0] !== mapped[1];
+    b.classList.toggle("remapped", Boolean(mode || remapped));
     delete b.dataset.layerAction;
-    if (tab === "remap" && mapped) {
+    if (inAssignments() && mapped) {
       const assignment = remapPicker.label(mapped[0]);
       b.firstElementChild.textContent = remapPicker.physicalLabel(b.dataset.legend);
-      if (layer ? mapped[0] !== 1 : remapped) b.dataset.layerAction = remapPicker.compact(mapped[0]);
-      b.setAttribute("aria-label", b.dataset.legend + " mapped to " + assignment + (remapped ? " (factory: " + remapPicker.label(mapped[1]) + ")" : ""));
+      if (mode) {
+        b.dataset.layerAction = ["", "DKS", "Multi", "Mod Tap", "Toggle", "End", "SOCD", "Rapid"][mode] || "Custom";
+        b.setAttribute("aria-label", b.dataset.legend + ", " + (advancedModes[mode] || "Custom behavior") + ", layer assignment " + assignment);
+      } else {
+        if (layer ? mapped[0] !== 1 : remapped) b.dataset.layerAction = remapPicker.compact(mapped[0]);
+        b.setAttribute("aria-label", b.dataset.legend + " mapped to " + assignment + (remapped ? " (factory: " + remapPicker.label(mapped[1]) + ")" : ""));
+      }
       b.removeAttribute("title");
     } else {
       b.firstElementChild.textContent = b.dataset.legend;
@@ -1012,8 +1022,9 @@ function renderInterface() {
   }
 }
 const narrowBoard = matchMedia("(max-width: 650px)");
-const fittedViews = new Set(["quick", "tuning", "rt", "tester", "lighting", "remap", "advanced", "switches", "calibration"]);
+const fittedViews = new Set(["quick", "tuning", "rt", "tester", "lighting", "remap", "switches", "calibration"]);
 function boardSizeView() {
+  if (inAssignments()) return "remap";
   return tab === "lighting" && lightingPaint ? "per-key-colors" : tab;
 }
 function syncBoardSize() {
@@ -1076,19 +1087,21 @@ function inspectKey(cap) {
     const deadZones = tab === "tuning" ? " · Dead zones " + formatTravelDistance(values.top) + "/" + formatTravelDistance(values.bottom) + " mm" : "";
     return {title, detail: distanceDescription(values) + deadZones, positions: []};
   }
-  if (tab === "remap") {
+  if (inAssignments()) {
+    if (tab === "advanced" && cap.dataset.advancedDetail) {
+      return {title, detail: cap.dataset.advancedDetail, positions: cap.dataset.advancedPositions?.split(" ") || []};
+    }
     const mapping = layerMap[pos];
     if (!mapping) return null;
     const [saved, factory] = mapping;
     const assigned = selection.has(pos) ? draft.code ?? saved : saved;
     const layerName = layer ? "Fn " + layer : "Base";
     let detail = layerName + " · " + remapPicker.label(assigned);
+    const mode = assignmentBindings[pos];
+    if (mode) detail = (advancedModes[mode] || "Custom behavior") + " · " + detail;
     if (assigned === 0) detail += " · No input";
     if (assigned !== factory) detail += " · Factory " + remapPicker.label(factory);
     return {title, detail, positions: []};
-  }
-  if (tab === "advanced") {
-    return {title, detail: cap.dataset.advancedDetail || "No advanced binding", positions: cap.dataset.advancedPositions?.split(" ") || []};
   }
   if (tab === "lighting" && area === 0 && lightingPaint) {
     const color = currentRgbFrame()?.colors[pos];
@@ -1518,13 +1531,15 @@ function renderLayerReference() {
     const mapping = layerMap[posId(entry)];
     if (!mapping) continue;
     const [assigned, factory] = mapping;
-    if (layer ? assigned === 1 : assigned === factory) continue;
+    const mode = assignmentBindings[posId(entry)];
+    if (!mode && (layer ? assigned === 1 : assigned === factory)) continue;
+    const name = mode ? advancedModes[mode] || "Custom behavior" : remapPicker.label(assigned);
     const shortcut = layer ? layerName + " + " + physical(entry) : physical(entry);
     const button = hwButton(list, undefined, async () => {
       let target;
       await navigate(async () => {
         await applySelection([entry]);
-        target = $("code") || $("fields").querySelector("button");
+        target = $("code") || $("edit-binding") || $("assignmentEditor")?.querySelector("button, select") || $("assignBehaviors");
       });
       if (target?.isConnected) {
         target.focus({preventScroll:true});
@@ -1532,8 +1547,8 @@ function renderLayerReference() {
       }
     });
     hwNode("kbd", button, shortcut);
-    hwNode("span", button, remapPicker.label(assigned));
-    button.setAttribute("aria-label", "Edit " + shortcut + ", assigned to " + remapPicker.label(assigned));
+    hwNode("span", button, name);
+    button.setAttribute("aria-label", "Edit " + shortcut + ", assigned to " + name);
     button.dataset.previewPositions = posId(entry);
   }
   const count = list.childElementCount;
@@ -1554,7 +1569,7 @@ function clearFields() {
   // On small screens the editor's comparison button sits beside the key picker.
   $("comparePresets")?.remove();
 }
-async function read({ reuseMap = false } = {}) {
+async function read({ reuseMap = false, macroSlot } = {}) {
   clearKeyPreview();
   interfaceMotion.stopGallery();
   strokeComparison.reset();
@@ -1567,15 +1582,19 @@ async function read({ reuseMap = false } = {}) {
   original = "";
   snapshots = {};
   if (!tuningViews.has(tab)) keyMapRecords = null;
+  // Keep the scroll position while a device read replaces the assignment editor.
+  if (inAssignments() && $("assignmentHeader"))
+    $("fields").style.minHeight = $("fields").offsetHeight + "px";
   clearFields();
   if (tab !== "lighting" && !bulkTab() && selection.size !== 1) selection = new Set([posId(key)]);
-  $("remapLayers").hidden = tab !== "remap";
+  $("remapLayers").hidden = !inAssignments();
   $("layerReference").hidden = true;
-  if (tab === "remap") {
+  if (inAssignments()) {
     for (const button of $("remapLayers").querySelectorAll("button"))
       button.setAttribute("aria-pressed", Number(button.dataset.layer) === layer);
-    const current = await api("layer", { withSystem: true });
+    const current = await api("layer", { withSystem: true, withBindings: !reuseMap && tab !== "advanced" });
     layerMap = current.mapping;
+    if (current.bindings) assignmentBindings = current.bindings;
     remapSystem = current.system;
     $("remapBank").textContent = remapSystem === 1 ? "macOS keymap" : "Windows keymap";
     renderLayerReference();
@@ -1584,8 +1603,8 @@ async function read({ reuseMap = false } = {}) {
   highlight();
   document
     .querySelectorAll("nav button")
-    .forEach((b) => b.setAttribute("aria-pressed", b.dataset.tab === tab));
-  $("panelTitle").textContent = titles[tab];
+    .forEach((b) => b.setAttribute("aria-pressed", b.dataset.tab === navView(tab)));
+  $("panelTitle").textContent = titles[navView(tab)];
   $("scope").textContent = keyTabs.has(tab) ? $("selected").textContent : "";
   notice("Read from keyboard");
   $("quickHardware").hidden = tab !== "quick";
@@ -1598,7 +1617,9 @@ async function read({ reuseMap = false } = {}) {
     bindingEditor ??= await loadPanelModule("./advanced.js",
       ["advancedRender", "advancedApply", "macroRender", "macroApply", "editorReady"], $("fields"), titles[tab]);
     if (!bindingEditor) return;
-    return tab === "advanced" ? bindingEditor.advancedRender() : bindingEditor.macroRender();
+    remapPicker.renderEditor();
+    if (tab === "advanced") return bindingEditor.advancedRender();
+    return bindingEditor.macroRender(macroSlot);
   }
   if (["lighting", "device", "switches", "calibration"].includes(tab)) return await hardwareRender();
   if (tab === "polling") {
@@ -1631,20 +1652,40 @@ async function read({ reuseMap = false } = {}) {
     target: tab === "remap" ? "remap" : "tuning",
     positions: targets,
   }) : {};
+  if (tab === "remap" && response.bindings) {
+    let updated = false;
+    for (const entry of positions) {
+      const pos = posId(entry), mode = response.bindings[pos] || 0;
+      if ((assignmentBindings[pos] || 0) === mode) continue;
+      assignmentBindings[pos] = mode;
+      updated = true;
+    }
+    if (updated) {
+      renderLayerReference();
+      highlight();
+    }
+  }
   if (tab === "remap" && response.bindings && Object.keys(response.bindings).length) {
-    const panel = $("fields");
-    hwHeading(panel, "Advanced binding in use");
-    hint("Remove the advanced binding before changing this key’s assignment, or select another key.");
+    const panel = remapPicker.renderEditor();
+    if (selection.size > 1) hwHeading(panel, "Keys with custom behaviors");
+    hwNode("p", panel, selection.size === 1
+      ? "To change the layer assignment, remove the behavior first."
+      : "Edit these behaviors individually or leave these keys out of your selection.", "hint");
     for (const entry of selectedKeys()) {
       const mode = response.bindings[posId(entry)];
       if (!mode) continue;
       const name = $("keyboard").querySelector('[data-pos="' + posId(entry) + '"]').dataset.legend;
-      hwButton(panel, "Edit " + name + " · " + (advancedModes[mode] || "Advanced binding"), () =>
-        navigate(async () => {
+      const edit = hwButton(panel, "Edit " + name + " · " + (advancedModes[mode] || "Custom behavior"), async () => {
+        await navigate(async () => {
           tab = "advanced";
           await applySelection([entry], entry);
-          window.scrollTo(0, 0);
-        }));
+        });
+        $("edit-binding")?.focus({preventScroll:true});
+      });
+      if (selection.size === 1) {
+        edit.id = "assignBehaviors";
+        $("assignMacros").before(edit);
+      }
     }
     return;
   }
@@ -2693,7 +2734,7 @@ async function saveEdits() {
         board.shortcutKeys = await api("shortcuts");
         showShortcuts();
       }
-      if (done) await read();
+      if (done) await read({reuseMap: target === "remap"});
       notice(done > 1 ? "Saved to " + done + " keys" : saveDestination());
     }
     clearTimeout(savedFeedbackTimer);
@@ -2712,18 +2753,28 @@ async function saveEdits() {
   }
 }
 $("apply").onclick = () => job(saveEdits);
+async function openMacro(macroSlot) {
+  await navigate(async () => {
+    tab = "macros";
+    await read({macroSlot});
+  });
+  $("edit-macro-slot")?.focus({preventScroll:true});
+}
 function openView(next, lightingZone, paint = false) {
   if (tab === next && (lightingZone === undefined || (area === lightingZone && lightingPaint === paint))) return;
   if (!canLeaveSwitchCalibration()) return;
   return navigate(async () => {
     if (!canLeaveSwitchCalibration()) return;
     if (lightingZone !== undefined) { area = lightingZone; lightingPaint = paint; }
+    const samePage = inAssignments() && navView(next) === "remap";
     tab = next;
     if (tuningViews.has(tab)) keyReading = defaultReading();
     resetGraph();
     await read();
-    window.scrollTo(0, 0);
-    interfaceMotion.panel($("fields"));
+    if (!samePage) {
+      window.scrollTo(0, 0);
+      interfaceMotion.panel($("fields"));
+    }
   });
 }
 document.querySelectorAll("nav [data-tab]").forEach(button => {

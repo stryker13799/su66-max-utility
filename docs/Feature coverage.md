@@ -27,10 +27,10 @@ This comparison uses the connected keyboard, SparkLink's deployed November 27, 2
 | Actuation Point | Set the fixed trigger depth and top/bottom dead zones for the selected keys, apply quick presets, or expand the inline tuning guide. Fixed actuation and reset use one linked depth on this firmware. |
 | Rapid Trigger | Select continuous or interval triggering and set the initial actuation, with plain-English explanations, stability tips for ultra-low values, and one-click presets. Edit both distances together or turn on Separate press and release. |
 | Input Tester | Watch any pressed key live across the whole board without selecting it first, track 66-key switch coverage, measure A/D counter-strafe overlap or gap, and inspect peak travel and hold duration in the keystroke log. |
-| Remap | Search or drag keyboard, media, mouse, device, profile, lighting and macro actions onto the base layer or three Fn layers. |
-| Shortcuts | Record or build a combination, review it, then assign it to the keyboard or save it locally for reuse. |
-| Advanced Keys | Configure Dynamic Keystroke, Multi-Point Trigger, Mod Tap, Toggle, End Trigger, SOCD and Rapid Switch with inline explanations and on-board badges. The four SOCD choices are last-input priority, first-key priority, second-key priority and neutral output. |
-| Macros | Record or edit key-down and key-up events, delays, repetitions and playback behavior with a live onboard memory meter, then bind a slot to a key. |
+| Key assignments | Choose a key and layer, then search or drag keyboard, media, mouse, device, profile and lighting actions onto the map. |
+| Key assignments → Shortcuts | Record or build a combination, review it, then assign it to the keyboard or save it locally for reuse. |
+| Key assignments → Key behavior | Configure Dynamic Keystroke, Multi-Point Trigger, Mod Tap, Toggle, End Trigger, SOCD and Rapid Switch. The map identifies keys with custom behaviors. The editor shows the saved layer assignment. |
+| Key assignments → Macros | Record or edit key-down and key-up events, delays, repetitions and playback in 16 slots. Check which keys on the current layer share a slot, then assign it to the selected key. |
 | RGB Settings | Set effects, brightness, speed, direction, palette, color correction and custom colors for the key backlight or underglow. The key backlight's upper/lower banks have separate power controls. |
 | General settings and Switch selector | Configure polling rate, Windows/Mac layout, stabilization and lighting sleep, find switch presets by brand or English or Chinese name, start calibration or request a scoped factory reset. |
 | Demo Mode | Explore the full configurator using an interactive 66-key virtual SU66 Max without connecting physical hardware, including simulated live travel and RGB. |
@@ -38,10 +38,12 @@ This comparison uses the connected keyboard, SparkLink's deployed November 27, 2
 | Updates and Interface | Check the hosted deployment or installed launcher, open the manufacturer’s firmware updater, and choose the startup page and the distance shown on keys in Quick Settings. |
 | Profiles | Switch or rename onboard profiles, edit a profile hotkey from the top bar, undo or redo supported edits, and export or import SU66 Max Utility and SparkLink profile files. |
 
-Remap uses the keyboard’s active Windows or macOS layout for shortcuts.
+Shortcuts follow the keyboard’s active Windows or macOS layout.
 A combination holds one ordinary key and up to four modifiers, without separate left and right sides.
 The symbol shortcuts use US key positions, and the emoji shortcut opens the operating system’s picker.
 Discord shortcuts need the app in focus, and the suggested OBS bindings require matching hotkeys in OBS.
+The four SOCD choices are last-input priority, first-key priority, second-key priority and neutral output.
+The macro editor shows how much onboard memory remains.
 
 The local switch catalogue includes 77 manufacturer entries from four groups for this board.
 SU66 Max Utility's native v2 backup includes the current Windows or macOS keymap's four layers, per-key tuning and switch presets, advanced bindings, RGB and macros.

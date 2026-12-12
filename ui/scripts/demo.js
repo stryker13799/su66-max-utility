@@ -371,7 +371,10 @@ window.su66Demo = (() => {
         const id = posKey(r, c);
         mapping[id] = [prof.layers[state.system][l][id], l === 0 ? def : 1];
       }
-      return Promise.resolve({ value: data.withSystem ? { system: state.system, mapping } : mapping });
+      const value = data.withSystem ? { system: state.system, mapping } : mapping;
+      if (data.withSystem && data.withBindings)
+        value.bindings = Object.fromEntries(Object.entries(prof.bindings).map(([id, raw]) => [id, parseInt(raw.slice(0, 2), 16)]));
+      return Promise.resolve({ value });
     }
     if (action === "shortcuts") return Promise.resolve({ value: shortcuts() });
     if (action === "profile") {

@@ -405,10 +405,16 @@ class Studio:
                                     word(factory, 4 + c * 2),
                                 ]
                     if data.get("withSystem"):
+                        value = {"system": system, "mapping": value}
+                        if data.get("withBindings"):
+                            value["bindings"] = {
+                                f"{r}-{c}": board.packet([6, 1, r, c])[4]
+                                for r, c in board.keys
+                            }
+                            guard_profile(board, data["profile"])
                         board.guard_remap_bank(
                             dict(data, target="remap", system=system)
                         )
-                        value = {"system": system, "mapping": value}
                 elif action == "rename":
                     name = data["name"].strip()
                     if (

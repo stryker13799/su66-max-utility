@@ -7,6 +7,7 @@ const remapPicker = (() => {
   const isChord = code => code >= 0x1100 && code <= 0x1fff && standard(code & 255);
   const chord = (mask, code) => 0x1000 | (mask << 8) | code;
   const storageKey = "su66.remapShortcuts";
+  const choice = ":is([data-code],[data-behavior]):enabled:not([hidden])";
   let category = "Keyboard", query = "", saved = [], scroll = 0;
   function connect() {
     scroll = 0;
@@ -360,9 +361,14 @@ const remapPicker = (() => {
     clearDrag();
     const pos = cap.dataset.pos;
     const target = board.keys.find(entry => posId(entry) === pos);
-    const bank = remapSystem, before = layerMap[pos][0], profile = board.profile, targetLayer = layer;
+    await assignToKey(code, target);
+  });
+
+  async function assignToKey(code, target) {
+    const source = tab, bank = remapSystem, before = layerMap[posId(target)][0], profile = board.profile, targetLayer = layer;
     await navigate(async () => {
-      if (tab !== "remap" || layer !== targetLayer || board.profile !== profile) return;
+      if (tab !== source || layer !== targetLayer || board.profile !== profile) return;
+      tab = "remap";
       await applySelection([target]);
       if (!$("code") || !original) return; // Advanced bindings have their own editor.
       if (bank !== remapSystem || before !== mixedValue(5)) {
@@ -371,7 +377,7 @@ const remapPicker = (() => {
       }
       choose(code);
     });
-  });
+  }
 
   function choose(code) {
     cancelRemapListen?.();
@@ -387,10 +393,65 @@ const remapPicker = (() => {
       button.setAttribute("aria-pressed", Number(button.dataset.code) === current);
   }
 
-  function render() {
+  const macroSlot = code => Object.hasOwn(board.groups.Macros || {}, code) ? code - 62720 : undefined;
+
+  function frame() {
     clearDrag();
     const palette = hwNode("section", $("fields"), undefined, "remap-palette");
     const header = hwNode("div", palette, undefined, "remap-picker-head");
+    header.id = "assignmentHeader";
+    return {palette, header};
+  }
+  function actionList(palette, groups, show) {
+    const categories = hwNode("div", palette, undefined, "remap-categories");
+    categories.setAttribute("role","group");
+    categories.setAttribute("aria-label","Assignment categories");
+    const names = new Set(["Keyboard", "Shortcuts", "Key behavior", "Macros", ...groups.keys()]);
+    for (const name of names) {
+      const view = name === "Key behavior" ? "advanced" : name === "Macros" ? "macros" : "remap";
+      const toggle = hwButton(categories, name, async () => {
+        if (view === "remap" && show) return show(name);
+        await openView(view);
+        if (tab !== view) return;
+        const button = $(toggle.id) || $("assignBehaviors") || $("assignmentEditor")?.querySelector("button");
+        if (view === "remap" && $("code")) button?.click();
+        button?.focus({preventScroll:true});
+      });
+      toggle.id = name === "Key behavior" ? "assignBehaviors" : "assign" + name;
+      toggle.setAttribute("aria-pressed", tab === view && view !== "remap");
+      if (selection.size !== 1 && view !== "remap") toggle.disabled = true;
+    }
+    return categories;
+  }
+  function updateHeader() {
+    const box = $("currentAssignment");
+    if (!box) return;
+    box.replaceChildren();
+    if (selection.size > 1) {
+      hwNode("output", box, selection.size + " keys selected");
+      return;
+    }
+    const layerName = layer ? "Fn " + layer : "Base";
+    const mode = assignmentBindings[posId(key)];
+    const assigned = assignmentName(layerMap[posId(key)][0]);
+    hwNode("span", box, mode ? "Behavior for " + physical() : layerName + " assignment for " + physical());
+    hwNode("output", box, mode ? advancedModes[mode] || "Custom behavior" : assigned);
+    if (mode) hwNode("span", box, layerName + " assignment · " + assigned);
+  }
+  function renderEditor() {
+    const {palette, header} = frame();
+    hwNode("div", header, undefined, "remap-assignment").id = "currentAssignment";
+    updateHeader();
+    if (tab === "remap") {
+      palette.classList.add("assignment-guard");
+      if (selection.size === 1) hwButton(header, "Macros", () => openView("macros")).id = "assignMacros";
+    } else actionList(palette, library());
+    const editor = hwNode("div", palette);
+    editor.id = "assignmentEditor";
+    return editor;
+  }
+  function render() {
+    const {palette, header} = frame();
     const target = !selection.size ? "" : selection.size === 1 ? physical() : selection.size + " keys";
     const assignment = hwNode("div", header, undefined, "remap-assignment");
     hwNode("label", assignment, target ? "Assignment for " + target : "Assignment").htmlFor = "code";
@@ -398,12 +459,15 @@ const remapPicker = (() => {
     value.id = "code";
     value.tabIndex = -1;
     if (selection.size === 1) {
-      const def = layerMap[posId(key)][1];
+      const [current, def] = layerMap[posId(key)];
+      const slot = macroSlot(current);
+      if (slot !== undefined) hwButton(header, "Edit " + assignmentName(current), () => openMacro(slot)).id = "editAssignedMacro";
       const reset = hwButton(header, "Reset", () => choose(def));
       reset.id = "resetAssignment";
       reset.title = "Reset to factory assignment · " + assignmentName(def);
       reset.setAttribute("aria-label", reset.title);
     }
+    if (selection.size > 1) hwNode("span", header, "Select one key for behaviors and macros.", "hint");
     const tools = hwNode("div", header, undefined, "remap-search-tools");
     const search = hwNode("input", tools);
     search.type = "search";
@@ -411,21 +475,19 @@ const remapPicker = (() => {
     search.placeholder = "Search actions";
     search.id = "assignmentSearch";
     search.value = query;
-    const record = hwButton(tools, "Record keys", startShortcut);
+    const record = hwButton(tools, "Record shortcut", startShortcut);
     record.id = "remapListen";
     record.hidden = !target;
     record.setAttribute("aria-pressed", "false");
     const add = hwButton(header, "New shortcut", startShortcut);
     add.id = "newShortcut";
-    const categories = hwNode("div", palette, undefined, "remap-categories");
-    categories.setAttribute("role","group");
-    categories.setAttribute("aria-label","Assignment categories");
+    let groups = library();
+    const categories = actionList(palette, groups, show);
     const grid = hwNode("div", palette, undefined, "remap-choices");
     grid.setAttribute("role","group");
     grid.setAttribute("aria-label","Assignment choices");
     grid.onscroll = () => { if (grid.isConnected) scroll = grid.scrollTop; };
     const feedback = hwNode("output", tools, undefined, "remap-matches");
-    let groups = library();
     if (!groups.has(category)) category = "Keyboard";
 
     async function startShortcut({currentTarget}) {
@@ -450,10 +512,6 @@ const remapPicker = (() => {
       query = search.value = "";
       listChoices();
     }
-    for (const name of groups.keys()) {
-      const toggle = hwButton(categories, name, () => show(name));
-      toggle.id = "assign" + name;
-    }
     function listChoices(restore = false) {
       const term = query.trim().toLowerCase();
       const words = term.split(/\s+/);
@@ -462,6 +520,27 @@ const remapPicker = (() => {
         button.setAttribute("aria-pressed", !term && button.textContent === category);
       grid.replaceChildren();
       if (!restore) scroll = 0;
+      if (term) {
+        let behaviors;
+        for (const [index, name] of advancedModes.entries()) {
+          const keywords = [name, "key behavior", behaviorKeywords[index - 1]].join(" ").toLowerCase();
+          if (!index || !words.every(word => keywords.includes(word))) continue;
+          if (!behaviors) {
+            hwNode("h3", grid, "Key behavior");
+            behaviors = hwNode("div", grid, undefined, "remap-row");
+          }
+          const button = hwButton(behaviors, name, async () => {
+            await openView("advanced");
+            if (tab !== "advanced") return;
+            const target = $("edit-binding") || document.querySelector('.binding-choice[data-preview-title="' + name + '"]');
+            target?.focus();
+          });
+          button.dataset.behavior = index;
+          button.tabIndex = -1;
+          button.disabled = selection.size !== 1;
+          seen.add(name);
+        }
+      }
       for (const [name, sections] of groups) {
         if (!term && name !== category) continue;
         for (const {title, items, hint} of sections) {
@@ -479,14 +558,16 @@ const remapPicker = (() => {
             }
             const custom = title === "Saved shortcuts";
             const wrap = custom ? hwNode("div", row, undefined, "saved-shortcut") : row;
-            const button = hwButton(wrap, text, () => choose(code));
+            const slot = macroSlot(code);
+            const button = hwButton(wrap, text, () => slot === undefined ? choose(code) : openMacro(slot));
             if (keys) hwNode("kbd", button, keys);
             if (!seen.has(code)) button.id = "assignment-" + code;
             seen.add(code);
             button.dataset.code = code;
             if (!target) button.setAttribute("aria-disabled", "true");
             button.tabIndex = -1;
-            button.draggable = true;
+            if (slot !== undefined) button.disabled = selection.size !== 1;
+            button.draggable = slot === undefined;
             button.ondragstart = event => {
               cancelRemapListen?.();
               dragged = {source: button, code, context};
@@ -509,7 +590,7 @@ const remapPicker = (() => {
         }
       }
       reflectSelection();
-      const first = grid.querySelector('[aria-pressed="true"]') || grid.querySelector("[data-code]");
+      const first = grid.querySelector('[aria-pressed="true"]:enabled') || grid.querySelector(choice);
       if (first) first.tabIndex = 0;
       feedback.textContent = !term ? "" : seen.size + (seen.size === 1 ? " matching assignment" : " matching assignments");
       if (term && !seen.size) {
@@ -522,7 +603,7 @@ const remapPicker = (() => {
     search.onkeydown = event => {
       if (event.key !== "ArrowDown") return;
       event.preventDefault();
-      grid.querySelector("[data-code]")?.focus();
+      grid.querySelector(choice)?.focus();
     };
     setupNavigation(grid);
     listChoices(true);
@@ -530,16 +611,16 @@ const remapPicker = (() => {
 
   function setupNavigation(grid) {
     grid.onfocusin = event => {
-      if (!event.target.hasAttribute("data-code")) return;
-      const previous = grid.querySelector('[data-code][tabindex="0"]');
+      if (!event.target.matches(choice)) return;
+      const previous = grid.querySelector(choice + '[tabindex="0"]');
       if (previous) previous.tabIndex = -1;
       event.target.tabIndex = 0;
     };
     grid.onkeydown = event => {
-      if (!event.target.hasAttribute("data-code") ||
+      if (!event.target.matches(choice) ||
           !["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End"].includes(event.key)) return;
       event.preventDefault();
-      const buttons = [...grid.querySelectorAll("[data-code]:not([hidden])")];
+      const buttons = [...grid.querySelectorAll(choice)];
       const index = buttons.indexOf(event.target);
       const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
       if (event.key === "Home") return buttons[0].focus();
@@ -557,5 +638,5 @@ const remapPicker = (() => {
       next?.focus();
     };
   }
-  return {connect, render, label:assignmentName, compact, physicalLabel};
+  return {connect, render, renderEditor, updateHeader, assignToKey, macroSlot, label:assignmentName, compact, physicalLabel};
 })();

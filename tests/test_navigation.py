@@ -263,6 +263,96 @@ class NavigationTests(unittest.TestCase):
         self.assertIsNone(page.evaluate("localStorage.getItem('su66.remapShortcuts')"))
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
 
+    def test_key_assignments_preserve_the_target_and_explain_overrides(self):
+        page = self.demo(1366, 960)
+        page.get_by_role("button", name="Key assignments", exact=True).click()
+        keyboard = page.locator("#keyboard")
+        caps = keyboard.locator('[data-legend="Caps"]')
+        caps.click()
+        initial = keyboard.bounding_box()
+        page.locator("#assignMacros").click()
+        expect(page.locator("#assignMacro")).to_be_disabled()
+        page.locator("#edit-macro-slot").select_option("4")
+        page.get_by_role("button", name="Record keystrokes", exact=True).click()
+        page.keyboard.press("Control+c")
+        page.get_by_role("button", name=re.compile("click to stop")).click()
+        page.get_by_role("button", name="Assign Macro 5 to Caps").click()
+        expect(caps).to_have_attribute("data-layer-action", "Macro 5")
+        page.locator("#editAssignedMacro").click()
+        expect(page.locator("#edit-macro-slot")).to_have_value("4")
+        expect(page.locator(".macro-row")).to_have_count(4)
+        self.assertEqual(initial, keyboard.bounding_box())
+        page.locator("#edit-macro-slot").select_option("7")
+        page.locator('[data-space="settings"]').click()
+        page.locator('[data-space="keyboard"]').click()
+        expect(page.locator("#edit-macro-slot")).to_have_value("7")
+        page.locator("#assignKeyboard").click()
+        page.get_by_role("button", name="Edit Macro 5", exact=True).click()
+        expect(page.locator("#edit-macro-slot")).to_have_value("4")
+        page.locator("#assignBehaviors").click()
+        page.locator('[data-preview-title="Mod Tap"]').click()
+        page.locator("#edit-tap-output").select_option("41")
+        page.locator("#edit-hold-output").select_option("224")
+        expect(caps).to_have_attribute("data-layer-action", "Mod Tap")
+        self.assertEqual(initial, keyboard.bounding_box())
+        remove = page.get_by_role("button", name="Remove behavior")
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        remove.click()
+        expect(page.locator("#edit-binding")).to_have_value("3")
+        page.locator("#assignKeyboard").click()
+        expect(page.locator("#currentAssignment output")).to_have_text("Mod Tap")
+        expect(caps).to_have_accessible_name(re.compile("Mod Tap.*Macro 5"))
+        expect(page.locator("#code")).to_have_count(0)
+        page.locator("#undo").click()
+        expect(caps).to_have_attribute("data-layer-action", "Macro 5")
+        page.locator("#redo").click()
+        expect(caps).to_have_attribute("data-layer-action", "Mod Tap")
+
+    def test_assignment_search_and_workspace_resume_on_a_slow_keyboard(self):
+        page = self.demo()
+        page.get_by_role("button", name="Key assignments", exact=True).click()
+        caps = page.locator('#keyboard [data-legend="Caps"]')
+        caps.click()
+        fn2 = page.locator('#remapLayers [data-layer="2"]')
+        fn2.click()
+        # Let the browser lay out the editor while the board is answering.
+        page.evaluate("""() => {
+            const read = window.su66Demo.request;
+            window.su66Demo.request = async (action, data) => {
+                if (action === "layer") await new Promise(resolve =>
+                    requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                return read(action, data);
+            };
+            window.scrollTo(0, 100);
+        }""")
+        keyboard = page.locator("#keyboard")
+        top = keyboard.bounding_box()["y"]
+        search = page.locator("#assignmentSearch")
+        search.fill("macro 5")
+        search.press("ArrowDown")
+        page.keyboard.press("Enter")
+        slot = page.locator("#edit-macro-slot")
+        expect(slot).to_be_focused()
+        expect(slot).to_have_value("4")
+        self.assertEqual(keyboard.bounding_box()["y"], top)
+
+        page.locator('[data-space="settings"]').click()
+        page.locator('[data-space="keyboard"]').click()
+        expect(slot).to_have_value("4")
+        expect(caps).to_have_attribute("aria-pressed", "true")
+        expect(fn2).to_have_attribute("aria-pressed", "true")
+        page.locator("#assignKeyboard").click()
+        search.fill("tap and hold")
+        expect(page.get_by_role("button", name="Mod Tap", exact=True)).to_be_visible()
+        search.fill("key behavior")
+        search.press("ArrowDown")
+        page.keyboard.press("ArrowRight")
+        expect(page.get_by_role("button", name="Multi-point trigger", exact=True)).to_be_focused()
+        page.keyboard.press("Control+k")
+        page.get_by_role("combobox", name="Search settings").fill("tap and hold")
+        expect(page.get_by_role("option", name=re.compile("Mod Tap"))).to_contain_text("Key assignments")
+        expect(page.locator("#undo")).to_be_disabled()
+
     def test_search_on_touch_and_discard_guard(self):
         page = self.demo(390, 844)
         trigger = page.get_by_role("button", name="Search settings")
@@ -277,7 +367,8 @@ class NavigationTests(unittest.TestCase):
         page.once("dialog", lambda dialog: dialog.dismiss())
         search.press("Enter")
         expect(page.get_by_role("button", name="Cancel")).to_be_visible()
-        expect(page.locator("#panelTitle")).to_have_text("Advanced Keys")
+        expect(page.locator("#panelTitle")).to_have_text("Key assignments")
+        expect(page.locator("#assignBehaviors")).to_have_attribute("aria-pressed","true")
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
 
     def test_saved_distance_preferences_keep_working_without_the_view_menu(self):

@@ -457,7 +457,7 @@ class ProfileSessionTests(unittest.TestCase):
         self.assertEqual(self.maps[0]["2-2"], 4)
         self.bindings["2-3"] = 3
         left.drag_to(page.locator('#keyboard [data-legend="E"]'))
-        expect(page.get_by_text("Advanced binding in use")).to_be_visible()
+        expect(page.get_by_role("button", name="Edit E · Mod Tap")).to_be_visible()
         expect(page.locator("#code")).to_have_count(0)
         self.assertEqual(self.write_attempts, writes)
         self.assertEqual(self.maps[0]["2-3"], 8)
@@ -705,11 +705,13 @@ class ProfileSessionTests(unittest.TestCase):
         categories = page.get_by_role("group", name="Assignment categories", exact=True)
         expect(palette.get_by_role("button", name="W", exact=True)).to_have_attribute("aria-pressed","true")
         for category, item in [("Media","Volume up"), ("Mouse","Right click"), ("Profiles","Profile 2"),
-                               ("Lighting","Key backlight · Brighter"), ("Macros","Macro 16")]:
+                               ("Lighting","Key backlight · Brighter")]:
             categories.get_by_role("button", name=category, exact=True).click()
             expect(palette.get_by_role("button", name=item, exact=True)).to_be_visible()
         self.assertEqual(self.writes,[])
         search = page.get_by_role("searchbox", name="Find an assignment")
+        search.fill("macro 16")
+        expect(palette.get_by_role("button",name="Macro 16",exact=True)).to_be_visible()
         search.fill("volume")
         search.press("ArrowDown")
         expect(palette.get_by_role("button",name="Volume up")).to_be_focused()

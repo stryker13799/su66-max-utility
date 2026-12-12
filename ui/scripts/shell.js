@@ -66,7 +66,7 @@
     body.dataset.view = active;
     const settings = Boolean(nav.querySelector("[data-settings] [data-tab='" + active + "']"));
     const space = settings ? "settings" : "keyboard";
-    lastView[space] = active;
+    if (navView(tab) === active) lastView[space] = tab;
     for (const group of nav.querySelectorAll(".nav-group")) group.hidden = group.hasAttribute("data-settings") !== settings;
     for (const button of workspaceButtons) {
       button.setAttribute("aria-pressed", String(button.dataset.space === space));
@@ -77,7 +77,7 @@
     body.dataset.lightingScope = lightingPaint ? "individual" : "effects";
     document.querySelector(".selection").hidden = !board || !multiple;
     node("profileSlots").hidden = !board || active !== "profiles";
-    node("stage").hidden = ["profiles", "macros", "gamepad", "device", "polling", "updates", "interface"].includes(active) || (active === "lighting" && area === 1);
+    node("stage").hidden = ["profiles", "gamepad", "device", "polling", "updates", "interface"].includes(active) || (active === "lighting" && area === 1);
     body.dataset.space = space;
     document.querySelector(".settings-context").hidden = !settings;
     document.querySelector(".toolbar .profile").hidden = settings;
@@ -88,6 +88,8 @@
       : active === "lighting" && !lightingPaint ? "" : multiple && touch.matches
       ? (additive ? "Tap keys to add or remove them" : tuningViews.has(active) ? "Tap a key or a row to edit it" : "Tap a key to edit it")
       : tuningViews.has(active) ? "Drag across keys or select a row. Hold Ctrl or Shift to add keys."
+      : tab === "advanced" || (active === "remap" && document.querySelector(".assignment-guard")) ? "Key behaviors apply across layers in this profile."
+      : tab === "macros" ? "Choose the key that will play the macro."
       : active === "remap" ? "Choose an action below or drag it onto a key."
       : multiple ? "Drag to select keys. Hold Ctrl or Shift to add more."
       : active === "tester" ? (window.su66Demo?.active ? "Press a key to simulate its travel" : "Press a key to see its travel and actuation")

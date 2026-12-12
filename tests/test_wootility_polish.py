@@ -327,7 +327,7 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             page.route("**/api", lambda route: route.fulfill(json={"offline": True, "error": "No keyboard"}))
             page.goto("http://" + server.host)
             page.get_by_role("button", name="Try a demo keyboard").click()
-            page.get_by_role("button", name="Remap", exact=True).click()
+            page.get_by_role("button", name="Key assignments", exact=True).click()
             title = page.locator("#layerReferenceTitle")
             layers = page.get_by_role("group", name="Remap layer")
             layers.get_by_role("button", name="Fn 1", exact=True).click()
@@ -416,8 +416,9 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             expect(page.locator("#hwSwitch")).to_be_enabled()
             page.locator('[data-space="keyboard"]').click()
 
-            # Verify Advanced Keys SOCD explainer + Cancel button on unsaved binding
-            page.locator('nav [data-tab="advanced"]').click()
+            # Verify the SOCD explainer and Cancel button on an unsaved behavior.
+            page.locator('nav [data-tab="remap"]').click()
+            page.locator("#assignBehaviors").click()
             page.get_by_role("button", name="SOCD / Snappy Tappy").click()
             expect(page.locator(".adv-explainer")).to_contain_text("when both are held")
             expect(page.locator(".adv-explainer")).not_to_contain_text("tournament-legal")
@@ -553,7 +554,7 @@ class WootilityPolishBrowserTests(unittest.TestCase):
             expect(tip).to_contain_text("Fn 1")
             expect(tip).to_contain_text("Activate profile 1")
 
-            page.locator('nav [data-tab="advanced"]').click()
+            page.locator("#assignBehaviors").click()
             a, d = [keyboard.locator(f'[data-legend="{name}"]') for name in ("A", "D")]
             a.click()
             page.get_by_role("button", name="SOCD / Snappy Tappy").click()

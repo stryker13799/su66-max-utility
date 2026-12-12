@@ -45,7 +45,7 @@ function renderUpdates(container) {
   }
   const changes = hwNode("details", app, undefined, "build-details");
   hwNode("summary", changes, "What’s new").id = "recentChanges";
-  hwNode("p", changes, "In Remap, record a shortcut or drag an action onto a key. Search for Paste, a key combination or a mouse action.");
+  hwNode("p", changes, "Remap, Advanced Keys and Macros are now under Key assignments. Select a key to change its shortcut, set a tap or hold action, or edit its assigned macro.");
   hwNode("p", changes, "In Quick Settings, the fill shows travel and the key turns mint when a press registers. Select a distance in the table to compare all 66 keys.");
   const result = hwNode("p", app);
   result.setAttribute("role", "status");
