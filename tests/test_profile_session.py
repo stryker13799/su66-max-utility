@@ -9,12 +9,20 @@ from keycodes import GROUPS
 
 
 class ProfileSessionTests(unittest.TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         server.host = f"127.0.0.1:{server.server_port}"
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
+        cls.addClassCleanup(server.server_close)
+        cls.addClassCleanup(server.shutdown)
+        cls.url = "http://" + server.host
+        playwright = sync_playwright().start()
+        cls.addClassCleanup(playwright.stop)
+        cls.browser = playwright.chromium.launch(channel="chrome")
+        cls.addClassCleanup(cls.browser.close)
+
+    def setUp(self):
         self.slot, self.session, self.system = 0, 1, 1
         self.keys = [[2, 2, 26], [2, 3, 8]]
         self.maps = [{"2-2":26,"2-3":8} for _ in range(2)]
@@ -29,13 +37,10 @@ class ProfileSessionTests(unittest.TestCase):
         self.writes = []
         self.write_attempts = []
         self.clear_requests = []
-        playwright = sync_playwright().start()
-        self.addCleanup(playwright.stop)
-        browser = playwright.chromium.launch(channel="chrome")
-        self.addCleanup(browser.close)
-        self.page = browser.new_page()
+        self.page = self.browser.new_page()
+        self.addCleanup(self.page.close)
         self.page.route("**/api", self.device)
-        self.page.goto("http://" + server.host)
+        self.page.goto(self.url)
         self.picker = self.page.locator("#profile")
         self.undo = self.page.locator("#undo")
         self.redo = self.page.locator("#redo")
